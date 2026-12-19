@@ -104,9 +104,9 @@ html:not(.con3d) :is(#casa, .solo3d, .rotulo, .hueco) { display: none; }
 
 /* ---------- Recorrido ---------- */
 .tramo { position: relative; }
-.con3d .tramo { height: 210vh; height: 210svh; }
-.con3d .portada { height: 290vh; height: 290svh; }
-.con3d .precio { height: 310vh; height: 310svh; }
+.con3d .tramo { height: 168vh; height: 168svh; }
+.con3d .portada { height: 250vh; height: 250svh; }
+.con3d .precio { height: 245vh; height: 245svh; }
 .panel {
   display: grid; padding: 0 var(--orilla) clamp(1.75rem, 5vh, 3.5rem);
   grid-template: auto minmax(0, 1fr) auto / minmax(20rem, 36fr) 64fr; column-gap: clamp(1rem, 3vw, 3rem);

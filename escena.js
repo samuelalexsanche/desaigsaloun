@@ -1,6 +1,6 @@
 // La casa en maqueta de desaigsaloun. Todo se modela por código: no hay fotos ni modelos que descargar.
 // Medidas en metros. Cada cuarto es un grupo con su origen al centro del piso.
-import * as T from './three.js?v=1';
+import * as T from './three.js?v=2';
 
 const W = 5.2, H = 2.8, D = 4.4, MURO = 0.14, LOSA = 0.2;
 const { PI, sin, cos, min, max, abs, floor, random: _r } = Math;
@@ -17,6 +17,35 @@ const azar = (a = 1, b) => {
   const r = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   return b === undefined ? r * a : a + r * (b - a);
 };
+
+/* ---------- Sombras con penumbra ---------- */
+// Nítidas donde el objeto toca y suaves conforme se aleja, como las de una ventana real.
+// shadowRadius > 0: cuánto se abre la penumbra; < 0: suavidad fija (lámpara).
+function sombrasSuaves(muestras) {
+  const k = 'shadowmap_pars_fragment', c = T.ShaderChunk[k];
+  if (c.includes('vogel')) return;
+  const a = c.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )'), b = c.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )', a);
+  T.ShaderChunk[k] = c.slice(0, a) + `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+    vec2 tx = 1.0 / shadowMapSize;
+    float giro = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.2831853; // vogel
+    float abre = - shadowRadius;
+    if ( shadowRadius > 0.0 ) {
+      float suma = 0.0, n = 0.0;
+      for ( int i = 0; i < 6; i ++ ) {
+        float q = sqrt( ( float( i ) + 0.5 ) / 6.0 ) * 16.0, w = float( i ) * 2.3999632 + giro;
+        float z = unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + vec2( cos( w ), sin( w ) ) * q * tx ) );
+        if ( z < shadowCoord.z ) { suma += z; n += 1.0; }
+      }
+      abre = n < 0.5 ? 1.2 : clamp( ( shadowCoord.z - suma / n ) * shadowRadius, 1.2, 18.0 );
+    }
+    shadow = 0.0;
+    for ( int i = 0; i < ${muestras}; i ++ ) {
+      float q = sqrt( ( float( i ) + 0.5 ) / ${muestras}.0 ) * abre, w = float( i ) * 2.3999632 + giro;
+      shadow += texture2DCompare( shadowMap, shadowCoord.xy + vec2( cos( w ), sin( w ) ) * q * tx, shadowCoord.z );
+    }
+    shadow /= ${muestras}.0;
+    ` + c.slice(b);
+}
 
 /* ---------- Materiales dibujados ---------- */
 const reloj = { value: 0 };
@@ -130,11 +159,19 @@ const tapete = (fondo, figuras) => lienzo(512, 360, (x, w, h) => {
 }, { metros: 1 });
 
 /* ---------- Materiales ---------- */
+// Piso de madera: la misma veta da color, relieve y brillo
+const duela = (...a) => { const map = madera(...a); return std('#ffffff', { map, bumpMap: map, bumpScale: 0.25, roughness: 0.6 }); };
 const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: 0.88, vertexColors: true, ...o });
 let M;
 function* materiales() {
   const tela = trama();
-  const paño = (c, o) => std(c, { bumpMap: tela, bumpScale: 0.7, roughness: 0.95, ...o });
+  // La tela aclara en las orillas, como el terciopelo
+  const paño = (c, o) => {
+    const m = std(c, { bumpMap: tela, bumpScale: 0.9, roughness: 0.96, ...o });
+    m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'float orilla = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.6);\noutgoingLight += (reflectedLight.indirectDiffuse * 1.5 + reflectedLight.directDiffuse * .5) * orilla;\n#include <opaque_fragment>'); };
+    m.customProgramCacheKey = () => 'pano';
+    return m;
+  };
   const vetaN = madera(['#7a4a2c', '#87543a', '#6e4126', '#8f5c3b'], '#3a1d0d', 5, 1.1); yield;
   const vetaE = madera(['#c99a66', '#d3a572', '#bf8f5b', '#dab07f'], '#7c4f27', 6, 1.2); yield;
   const verdeT = marmol('#1f4a3b', ['#2f6b54', '#123329', '#3f7d63'], ['#cfe3d6', '#8fbfa6', '#0c231c']); yield;
@@ -143,6 +180,12 @@ function* materiales() {
     paño,
     nogal: std('#ffffff', { map: vetaN, roughness: 0.55 }),
     encino: std('#ffffff', { map: vetaE, roughness: 0.6 }),
+    grano: lienzo(256, 256, (x, w) => { x.fillStyle = '#808080'; x.fillRect(0, 0, w, w); for (let i = 0; i < 2600; i++) { const v = floor(azar(90, 170)); x.globalAlpha = 0.35; x.fillStyle = `rgb(${v},${v},${v})`; x.beginPath(); x.ellipse(azar(w), azar(w), azar(1, 6), azar(1, 3), azar(3), 0, 7); x.fill(); } }, { metros: 0.9, color: false }),
+    cristal: std('#dfe9ea', { roughness: 0.04, transparent: true, opacity: 0.13 }),
+    cera: std('#f4ead6', { emissive: '#ff9a3c', emissiveIntensity: 0, roughness: 0.6 }),
+    llama: std('#ffe2a0', { emissive: '#ffa636', emissiveIntensity: 0, roughness: 1 }),
+    mimbre: std('#c39a63', { roughness: 0.9 }),
+    paja: std('#d9bd8a', { roughness: 1, side: T.DoubleSide }),
     laton: std('#d9a441', { metalness: 0.95, roughness: 0.26 }),
     negro: std('#1d1e20', { roughness: 0.5, metalness: 0.3 }),
     yeso: std('#efe9dc', { roughness: 0.9 }),
@@ -187,8 +230,13 @@ function enMetros(g) {
   g.setAttribute('uv', new T.BufferAttribute(uv, 2));
 }
 
+const PASOS = [[0.035, 0.26], [0.11, 0.26], [0.26, 0.24]];
+const COLA = [];
+function* rematar() { while (COLA.length) { yield* COLA[0]; COLA.shift(); } }
+const yaRematado = () => { for (const _ of rematar()); };
 class Mueble {
   constructor(nombre, pos = [0, 0, 0], giro = 0, modo = 'cae') {
+    this.fase = 0; this.t = 0;
     this.nombre = nombre; this.modo = modo; this.partes = new Map(); this.llega = 0; this.salto = 0;
     this.g = new T.Group(); this.g.position.set(...pos); this.g.rotation.y = giro; this.g.userData.mueble = this;
     this.base = this.g.position.clone(); this.giro = giro;
@@ -199,28 +247,74 @@ class Mueble {
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
     g.clearGroups();
     if (uv) enMetros(g);
+    g.userData = { tapa: !/Tube|Torus|Plane|Circle/.test(geo.type) && !geo.userData.suelta };
     if (!this.partes.has(mat)) this.partes.set(mat, []);
     this.partes.get(mat).push(g);
     return this;
   }
-  // Une todo por material y oscurece un poco lo que está cerca del piso
+  en(fase) { this.fase = fase; return this; }
+  // Une todo por material. A cada punto le calcula qué tan encerrado está entre las otras piezas
+  // y el piso: así se oscurecen las juntas entre cojines, las patas y los rincones.
   fin({ piso = this.base.y < 0.1 && this.modo === 'cae', roce = true } = {}) {
-    for (const [mat, lista] of this.partes) {
-      const g = T.mergeGeometries(lista);
-      const p = g.attributes.position, c = new Float32Array(p.count * 3);
-      for (let i = 0; i < p.count; i++) { const v = piso ? mez(0.62, 1, suave(p.getY(i) / 0.5)) : 1; c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = v; }
-      g.setAttribute('color', new T.BufferAttribute(c, 3));
-      const m = new T.Mesh(g, mat); m.castShadow = !mat.transparent; m.receiveShadow = true;
+    COLA.push(this.remate(this.partes, piso)); this.partes = new Map(); this.roce = roce;
+    return this;
+  }
+  // Va por pasos: es el cálculo más pesado y no debe trabar el scroll
+  *remate(partes, piso) {
+    const todas = [...partes].flatMap(([mat, l]) => l.map((g) => { g.computeBoundingBox(); return { g, hoja: mat.side === T.DoubleSide || mat === M.tallo, b: g.boundingBox }; }));
+    for (const a of todas) {
+      yield;
+      const p = a.g.attributes.position, n = a.g.attributes.normal, c = new Float32Array(p.count * 3).fill(1);
+      const cerca = a.hoja ? [] : todas.filter((o) => o !== a && !o.hoja && o.g.userData.tapa && o.b.min.x < a.b.max.x + 0.25 && o.b.max.x > a.b.min.x - 0.25 && o.b.min.y < a.b.max.y + 0.25 && o.b.max.y > a.b.min.y - 0.25 && o.b.min.z < a.b.max.z + 0.25 && o.b.max.z > a.b.min.z - 0.25).slice(0, 16)
+        .map(({ b }) => [(b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2, (b.max.x - b.min.x) * 0.45, (b.max.y - b.min.y) * 0.45, (b.max.z - b.min.z) * 0.45]);
+      if (cerca.length || piso) for (let i = 0; i < p.count; i++) {
+        if (i % 400 === 399) yield;
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
+        let luz = 1;
+        for (const [h, f] of PASOS) {
+          const qx = x + nx * h, qy = y + ny * h, qz = z + nz * h;
+          let d = piso ? qy + 0.02 : h;
+          for (const o of cerca) {
+            const dx = max(abs(qx - o[0]) - o[3], 0), dy = max(abs(qy - o[1]) - o[4], 0), dz = max(abs(qz - o[2]) - o[5], 0);
+            d = min(d, dx * dx + dy * dy + dz * dz < d * d ? Math.sqrt(dx * dx + dy * dy + dz * dz) : d);
+          }
+          luz -= f * (1 - lim(d / h));
+        }
+        c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = max(0.3, luz);
+      }
+      a.g.setAttribute('color', new T.BufferAttribute(c, 3));
+    }
+    for (const [mat, lista] of partes) {
+      yield;
+      const m = new T.Mesh(T.mergeGeometries(lista), mat); m.castShadow = !mat.transparent; m.receiveShadow = true;
       this.g.add(m);
     }
-    this.partes.clear();
-    this.roce = roce;
-    return this;
   }
   colores(mat, lista) { this.tinte = { mat, lista, i: 0, meta: new T.Color(lista[0]) }; mat.color.set(lista[0]); return this; }
 }
 
 const caja = (w, h, d, r = 0.03, s = 2) => new T.RoundedBoxGeometry(w, h, d, s, min(r, w / 2.01, h / 2.01, d / 2.01)).translate(0, h / 2, 0);
+// Cojín relleno: orillas redondas, panza y arrugas leves
+function cojin(w, h, d, r = 0.08, { bulto = 0.03, arruga = 0.005, n = 9 } = {}) {
+  let g = new T.BoxGeometry(2, 2, 2, n, n, n);
+  g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = T.mergeVertices(g);
+  const p = g.attributes.position, a = w / 2, b = h / 2, c = d / 2, f = azar(20);
+  r = min(r, a * 0.98, b * 0.98, c * 0.98);
+  const e = (v) => v * (1.42 - 0.42 * v * v), q = (v, m) => max(-m, min(m, v));
+  for (let i = 0; i < p.count; i++) {
+    const x = e(p.getX(i)), y = e(p.getY(i)), z = e(p.getZ(i));
+    P.set(x * a, y * b, z * c); N.set(q(P.x, a - r), q(P.y, b - r), q(P.z, c - r));
+    const o = P.clone().sub(N), l = o.length() || 1;
+    const ar = arruga * (sin(x * 5 + f + sin(z * 4) * 1.4) * sin(z * 6 + f * 1.3) + 0.5 * sin((x + z * 0.6) * 13 + f));
+    P.copy(N).addScaledVector(o, r / l);
+    P.x += bulto * 0.4 * x * (1 - y * y) * (1 - z * z); P.y += (bulto * y + ar * abs(y)) * (1 - x * x * 0.9) * (1 - z * z * 0.9); P.z += (bulto * 0.5 * z + ar * abs(z)) * (1 - y * y) * (1 - x * x);
+    p.setXYZ(i, P.x, P.y + b, P.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+// Costura que recorre la orilla de un cojín
+const vivo = (w, d, y, r = 0.05) => { const a = w / 2, b = d / 2, k = r * 0.3, pts = [[-a + r, -b], [a - r, -b], [a - k, -b + k], [a, -b + r], [a, b - r], [a - k, b - k], [a - r, b], [-a + r, b], [-a + k, b - k], [-a, b - r], [-a, -b + r], [-a + k, -b + k]]; return new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(([x, z]) => new T.Vector3(x, y, z)), true, 'catmullrom', 0.4), 72, 0.0065, 5, true); };
 const cil = (a, b, h, s = 28) => new T.CylinderGeometry(a, b, h, s).translate(0, h / 2, 0);
 const bola = (r, x = 1, y = 1, z = 1, s = 20) => new T.SphereGeometry(r, s, floor(s * 0.7)).scale(x, y, z);
 const v3 = (a) => new T.Vector3(...a);
@@ -266,15 +360,48 @@ function libros(m, x, y, z, n) {
   return y;
 }
 
+function velas(m, lista) {
+  for (const [x, y, z, h, r = 0.032] of lista) m.pon(M.cera, cil(r, r, h, 18), [x, y, z]).pon(M.negro, cil(0.002, 0.002, 0.014, 5), [x, y + h, z]).pon(M.llama, bola(0.009, 1, 2.1, 1, 10), [x, y + h + 0.026, z]);
+  return m;
+}
+const copa = (m, x, y, z) => m.pon(M.vidrio, torno([[0, 0], [0.034, 0.002], [0.005, 0.01], [0.004, 0.085], [0.035, 0.115], [0.04, 0.15], [0.03, 0.2], [0.028, 0.2], [0.037, 0.15], [0, 0.1]], 20), [x, y, z]);
+function pampas(m, x, y, z, n = 7, alto = 0.5) {
+  for (let i = 0; i < n; i++) {
+    const a = azar(6.28), k = azar(0.05, 0.16), h = alto * azar(0.75, 1.1);
+    m.pon(M.paja, tubo([[x, y, z], [x + cos(a) * k * 0.4, y + h * 0.6, z + sin(a) * k * 0.4], [x + cos(a) * k, y + h, z + sin(a) * k]], 0.003, 8, 4));
+    m.pon(M.paja, bola(0.022, 1, 3.6, 1, 8), [x + cos(a) * k, y + h + 0.03, z + sin(a) * k], [sin(a) * 0.3, 0, -cos(a) * 0.3]);
+  }
+  return m;
+}
+function pantuflas(m, mat) {
+  for (const [x, g] of [[0, 0.15], [0.14, -0.1]]) m.pon(M.paja, caja(0.095, 0.018, 0.25, 0.009, 2), [x, 0, 0], [0, g, 0]).pon(mat, cojin(0.1, 0.06, 0.13, 0.03, { bulto: 0.01, n: 5 }), [x - sin(g) * 0.05, 0.012, -0.055], [0, g, 0]);
+  return m;
+}
+function cesto(m, r = 0.22, h = 0.3) {
+  for (let i = 0; i < 12; i++) m.pon(M.mimbre, aro(r * mez(0.82, 1, i / 11), 0.0145, 30), [0, 0.014 + i * h / 12, 0], [PI / 2, 0, 0]);
+  return m.pon(M.mimbre, cil(r * 0.8, r * 0.78, 0.02, 24));
+}
+// Manta que cae sobre un brazo o una orilla: perfil [x, y] y ancho en z
+function manta(mat, perfil, ancho) {
+  const c = new T.CatmullRomCurve3(perfil.map(([x, y]) => new T.Vector3(x, y, 0)), false, 'catmullrom', 0.3), g = new T.PlaneGeometry(1, 1, 34, 18), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) + 0.5, v = p.getY(i); c.getPointAt(lim(u), P);
+    const cae = abs(u - 0.5) * 2, o = sin(v * 21 + u * 3) * 0.013 * cae + sin(v * 9 + 1) * 0.008;
+    p.setXYZ(i, P.x + (u < 0.5 ? -o : o) * cae, P.y + o * (1 - cae) + 0.012, v * ancho * (1 + 0.06 * sin(u * 8)));
+  }
+  g.computeVertexNormals();
+  return [mat, g];
+}
+
 /* ---------- El cascarón de cada cuarto ---------- */
 // La sombra de contacto se calcula en el piso y los muros: oscurece rincones y lo que queda pegado a un mueble.
-const CAJAS = 12;
+const CAJAS = 14;
 class Cuarto {
   constructor(nombre, { muro, piso, ventana = [-1.1, 1.3, 0.35, 2.35], fondo }) {
     this.nombre = nombre; this.g = new T.Group(); this.muebles = []; this.t = 0; this.meta = 0;
     this.c = Array.from({ length: CAJAS }, () => new T.Vector3(0, -50, 0));
     this.m = Array.from({ length: CAJAS }, () => new T.Vector4(0, 0, 0, 0));
-    this.muro = { mat: this.sombreado(std(muro[0], { roughness: 0.94, vertexColors: false })), lista: muro, i: 0, meta: new T.Color(muro[0]) };
+    this.muro = { mat: this.sombreado(std(muro[0], { roughness: 0.94, bumpMap: M.grano, bumpScale: 0.5 })), lista: muro, i: 0, meta: new T.Color(muro[0]) };
     const exterior = std('#e8e2d6', { vertexColors: false });
     const pisoM = this.sombreado(piso);
     exterior.shadowSide = this.muro.mat.shadowSide = T.DoubleSide; // sin esto se cuela luz por la esquina
@@ -298,6 +425,11 @@ class Cuarto {
     for (const y of [y0, (y0 + y1) / 2 + 0.25, y1 - 0.04]) barra(0.06, 0.04, z1 - z0, y, (z0 + z1) / 2);
     for (let i = 0; i <= 3; i++) barra(0.06, y1 - y0, 0.04, y0, mez(z0 + 0.02, z1 - 0.02, i / 3));
     marco.pon(M.yeso, caja(0.3, 0.05, z1 - z0 + 0.1, 0.012, 1), [x + 0.06, y0 - 0.045, (z0 + z1) / 2]);
+    // Zoclo, vidrio y contactos: los detalles que tiene cualquier cuarto de verdad
+    if (!fondo) marco.pon(M.yeso, caja(W, 0.11, 0.022, 0.007, 1), [0, 0, -D / 2 + 0.011]);
+    marco.pon(M.yeso, caja(0.022, 0.11, D, 0.007, 1), [-W / 2 + 0.011, 0, 0]);
+    for (const [y, h] of fondo ? [] : [[0.3, 0.075], [1.12, 0.12]]) marco.pon(M.yeso, caja(0.075, h, 0.012, 0.006, 1), [2.38, y, -D / 2 + 0.006]).pon(M.negro, caja(0.018, 0.022, 0.006, 0.002, 1), [2.38, y + h / 2 - 0.011, -D / 2 + 0.013]);
+    marco.pon(M.cristal, new T.PlaneGeometry(z1 - z0, y1 - y0), [x, (y0 + y1) / 2, (z0 + z1) / 2], [0, PI / 2, 0]);
     this.g.add(marco.fin({ piso: false }).g);
   }
   sombreado(mat) {
@@ -323,15 +455,22 @@ reflectedLight.indirectDiffuse*=oc; reflectedLight.directDiffuse*=mix(1.,oc,.45)
     return this;
   }
   cierra() {
+    yaRematado();
     // Cajas de contacto a partir del tamaño real de cada mueble
     const b = new T.Box3(), con = this.muebles.filter((m) => m.roce).slice(0, CAJAS);
     this.g.updateMatrixWorld(true);
     con.forEach((m, i) => {
       b.setFromObject(m.g); m.i = i;
+      if (m.nombre === 'planta') { b.min.set(m.base.x - 0.24, 0, m.base.z - 0.24); b.max.set(m.base.x + 0.24, 0.4, m.base.z + 0.24); } // solo la maceta: las hojas no tocan nada
       b.getCenter(this.c[i]); b.getSize(P);
       this.m[i].x = P.x / 2 * 0.94; this.m[i].y = P.y / 2; this.m[i].z = P.z / 2 * 0.94;
     });
-    this.dura = 0.8 + this.muebles.length * 0.11;
+    // Cada cosa tiene su turno: en la sala depende de la hora; en los demás cuartos, de cuánto llevas ahí
+    for (const f of [0, 1, 2]) this.muebles.filter((m) => m.fase === f).forEach((m, i, l) => {
+      m.espera = [0, 0.95, 1.9][f] + i * (f ? 0.15 : 0.1);
+      m.hora = f ? f - 1 + mez(0.12, 0.86, l.length > 1 ? i / (l.length - 1) : 0) : -1;
+    });
+    this.lleno = 0; this.edad = 0;
     return this;
   }
 }
@@ -340,7 +479,7 @@ reflectedLight.indirectDiffuse*=oc; reflectedLight.directDiffuse*=mix(1.,oc,.45)
 function* sala() {
   const c = new Cuarto('sala', {
     muro: ['#2f5f4d', '#c8553d', '#e4dccb', '#27406b'],
-    piso: std('#ffffff', { map: madera(['#b98556', '#c4915f', '#ad7a4c', '#cb9a6a'], '#6b3f1d', 7, 1.6), roughness: 0.5 }),
+    piso: duela(['#b98556', '#c4915f', '#ad7a4c', '#cb9a6a'], '#6b3f1d', 7, 1.6),
   });
   yield;
   const vino = M.paño('#7c2230'), ocre = M.paño('#dfa722'), crema = M.paño('#efe4d0');
@@ -356,29 +495,65 @@ function* sala() {
   alf.pon(std('#ffffff', { map: tex, roughness: 1 }), caja(3.3, 0.025, 2.3, 0.012, 1)).fin({ piso: false, roce: false }); yield;
 
   const s = new Mueble('sofa', [0.3, 0, -1.5]);
-  s.pon(vino, caja(2.6, 0.26, 0.98, 0.09, 4), [0, 0.13, 0]).pon(vino, caja(2.6, 0.5, 0.26, 0.12, 4), [0, 0.34, -0.36]);
-  for (const x of [-1.2, 1.2]) s.pon(vino, caja(0.26, 0.5, 0.98, 0.12, 4), [x, 0.15, 0]);
+  s.pon(vino, cojin(2.6, 0.26, 0.98, 0.07, { bulto: 0.004, arruga: 0.002, n: 12 }), [0, 0.13, 0]).pon(vino, cojin(2.6, 0.5, 0.26, 0.11, { bulto: 0.01, n: 12 }), [0, 0.34, -0.36]);
+  for (const x of [-1.2, 1.2]) s.pon(vino, cojin(0.27, 0.5, 0.98, 0.11, { bulto: 0.016 }), [x, 0.15, 0]);
   for (const x of [-0.72, 0, 0.72]) {
-    s.pon(vino, caja(0.715, 0.2, 0.74, 0.08, 4), [x, 0.37, 0.1]);
-    s.pon(vino, caja(0.7, 0.46, 0.22, 0.1, 4), [x, 0.53, -0.2], [-0.17, 0, 0]);
+    s.pon(vino, cojin(0.71, 0.2, 0.74, 0.065, { bulto: 0.022, arruga: 0.007, n: 12 }), [x, 0.37, 0.1]).pon(vino, vivo(0.7, 0.73, 0), [x, 0.545, 0.1]);
+    s.pon(vino, cojin(0.7, 0.46, 0.2, 0.085, { bulto: 0.035, arruga: 0.009, n: 12 }), [x, 0.54, -0.19], [-0.17, 0, 0]); yield;
   }
-  s.pon(ocre, caja(0.46, 0.44, 0.15, 0.07, 4), [-0.78, 0.57, 0.02], [-0.3, 0.25, 0.1]);
-  s.pon(crema, caja(0.4, 0.38, 0.14, 0.065, 4), [-0.45, 0.57, 0.1], [-0.35, -0.12, -0.12]);
   for (const x of [-1.15, 1.15]) for (const z of [-0.38, 0.38]) s.pon(M.nogal, cil(0.028, 0.02, 0.14, 12), [x, 0, z]);
   s.fin().colores(vino, ['#7c2230', '#2d4a86', '#d9752f', '#e8ddca', '#356b52']); yield;
+
+  const co = new Mueble('cojines', [0.3, 0.55, -1.5]).en(1);
+  co.pon(ocre, cojin(0.47, 0.45, 0.13, 0.06, { bulto: 0.05, arruga: 0.01 }), [-0.8, 0.03, 0.03], [-0.32, 0.25, 0.1]);
+  co.pon(crema, cojin(0.4, 0.38, 0.12, 0.055, { bulto: 0.045, arruga: 0.01 }), [-0.45, 0.03, 0.13], [-0.38, -0.12, -0.12]);
+  const rayas = M.paño('#ffffff', { map: lienzo(128, 128, (x, w) => { x.fillStyle = '#efe4d0'; x.fillRect(0, 0, w, w); x.fillStyle = '#1f4a3b'; for (let i = 0; i < 4; i++) x.fillRect(i * 32, 0, 12, w); }, { metros: 0.24 }) });
+  co.pon(rayas, cojin(0.42, 0.4, 0.12, 0.055, { bulto: 0.045, arruga: 0.01 }), [0.05, 0.03, 0.04], [-0.3, 0.1, 0.05]);
+  co.fin({ roce: false }); yield;
 
   const me = new Mueble('mesa', [0.25, 0.02, -0.08]);
   me.pon(M.verdeM, caja(1.15, 0.07, 0.7, 0.034, 3), [0, 0.34, 0]);
   for (const [x, z] of [[-0.34, -0.12], [0.36, -0.1], [0.02, 0.16]]) me.pon(M.verdeM, cil(0.125, 0.125, 0.34), [x, 0, z]);
-  const y = libros(me, 0.28, 0.41, 0.02, 3);
-  me.pon(M.laton, bola(0.05), [0.28, y + 0.05, 0.02]);
-  me.pon(M.yeso, torno([[0, 0], [0.1, 0], [0.15, 0.06], [0.16, 0.1], [0.145, 0.1], [0.12, 0.04], [0, 0.03]]), [-0.26, 0.41, 0]);
-  for (const [a, b] of [[-0.3, 0], [-0.22, 0.03], [-0.26, -0.05]]) me.pon(M.hoja2, bola(0.045), [a, 0.485, b]);
   me.fin(); yield;
 
-  const b = new Mueble('butaca', [-1.6, 0, 0.55], 1.25);
-  b.pon(ocre, cil(0.44, 0.42, 0.24, 36), [0, 0.12, 0]).pon(ocre, bola(0.4, 1, 0.26, 1, 28), [0, 0.4, 0.02]);
-  for (let i = 0; i < 11; i++) { const a = mez(-1.75, 1.75, i / 10); b.pon(ocre, caja(0.185, 0.44 + 0.16 * cos(a * 0.9), 0.15, 0.072, 3), [sin(a) * 0.41, 0.17, -cos(a) * 0.41], [0.08, -a, 0]); }
+  const li = new Mueble('libros', [0.25, 0.43, -0.08]).en(1);
+  const y = libros(li, 0.3, 0, 0.04, 3);
+  li.pon(M.laton, bola(0.045), [0.3, y + 0.045, 0.04]).fin({ roce: false });
+  const fr = new Mueble('frutero', [0.25, 0.43, -0.08]).en(1);
+  fr.pon(M.yeso, torno([[0, 0], [0.1, 0], [0.15, 0.06], [0.16, 0.1], [0.145, 0.1], [0.12, 0.04], [0, 0.03]]), [-0.3, 0, -0.05]);
+  for (const [a, b] of [[-0.34, -0.05], [-0.26, -0.02], [-0.3, -0.1]]) fr.pon(M.hoja2, bola(0.045), [a, 0.075, b]);
+  fr.fin({ roce: false }); yield;
+
+  // De noche: velas, copas, manta, repisa, mesita con lámpara, cesto y pantuflas
+  const ve = velas(new Mueble('velas', [0.25, 0.43, -0.08]).en(2).pon(M.laton, cil(0.17, 0.17, 0.012, 36), [0, 0, 0.16]), [[-0.05, 0.012, 0.15, 0.13], [0.05, 0.012, 0.11, 0.085, 0.038], [0.05, 0.012, 0.21, 0.06, 0.036]]).fin({ roce: false });
+  const cp = new Mueble('copas', [0.25, 0.43, -0.08]).en(2); copa(cp, -0.12, 0, -0.2); copa(cp, 0.02, 0, -0.23); cp.fin({ roce: false });
+  const punto = M.paño('#ffffff', { side: T.DoubleSide, map: lienzo(128, 128, (x, w) => { x.fillStyle = '#e8d7b4'; x.fillRect(0, 0, w, w); x.fillStyle = '#c9663d'; x.fillRect(0, 12, w, 10); x.fillRect(0, 30, w, 4); x.fillStyle = 'rgba(90,60,30,.25)'; for (let i = 0; i < w; i += 5) x.fillRect(i, 0, 1.5, w); }, { metros: 0.3 }) });
+  const ma = new Mueble('manta', [-0.9, 0, -1.4]).en(2); ma.pon(...manta(punto, [[-0.165, 0.24], [-0.165, 0.5], [-0.13, 0.64], [0, 0.675], [0.14, 0.64], [0.19, 0.585], [0.42, 0.6]], 0.52)).fin({ piso: false, roce: false }); yield;
+  const rp = new Mueble('repisa', [1.83, 1.2, -D / 2 + 0.12], 0, 'muro').en(2);
+  for (const h of [0, 0.5]) rp.pon(M.nogal, caja(1.02, 0.035, 0.22, 0.006, 1), [0, h, 0]);
+  for (const x of [-0.4, 0.4]) rp.pon(M.laton, caja(0.014, 0.56, 0.014, 0.004, 1), [x, -0.03, 0.09]).pon(M.laton, caja(0.014, 0.56, 0.014, 0.004, 1), [x, -0.03, -0.09]);
+  for (let i = 0, x = -0.34; i < 9; i++) { const g = azar(0.024, 0.045), h = azar(0.19, 0.27); rp.pon(M.libros[floor(azar(6))], caja(g, h, azar(0.13, 0.17), 0.004, 1), [x + g / 2, 0.035, 0], [0, 0, i === 8 ? -0.16 : 0]); x += g + 0.003; }
+  rp.pon(M.barro, torno([[0, 0], [0.06, 0], [0.09, 0.07], [0.07, 0.16], [0.035, 0.2], [0.04, 0.23], [0.03, 0.23], [0, 0.19]]), [0.25, 0.035, 0]);
+  rp.pon(M.yeso, torno([[0, 0], [0.05, 0], [0.07, 0.1], [0.03, 0.2], [0.026, 0.2], [0, 0.18]]), [-0.27, 0.535, 0]); pampas(rp, -0.27, 0.7, 0, 7, 0.28);
+  libros(rp, 0.12, 0.535, 0, 4); rp.pon(M.laton, aro(0.06, 0.012, 28), [0.36, 0.6, 0]);
+  rp.fin({ roce: false }); yield;
+  const mt = new Mueble('mesita', [-1.4, 0, -1.72]).en(2);
+  mt.pon(M.nogal, cil(0.24, 0.24, 0.03, 40), [0, 0.5, 0]).pon(M.nogal, cil(0.03, 0.03, 0.5, 14)).pon(M.nogal, cil(0.15, 0.17, 0.025, 32));
+  mt.pon(M.verdeM, torno([[0, 0], [0.07, 0], [0.1, 0.07], [0.07, 0.16], [0.02, 0.2], [0.012, 0.26], [0, 0.26]], 32), [0, 0.53, 0]).pon(M.papel, torno([[0.18, 0], [0.12, 0.2], [0.117, 0.2], [0.176, 0]], 36), [0, 0.74, 0]).pon(M.foco, bola(0.045, 1, 1, 1, 12), [0, 0.81, 0]);
+  mt.fin(); yield;
+  const ce = cesto(new Mueble('cesto', [-1.95, 0, 1.62]).en(2)); ce.pon(crema, cojin(0.3, 0.2, 0.28, 0.09, { bulto: 0.04, arruga: 0.02 }), [0, 0.18, 0], [0.2, 0.5, 0.1]).pon(ocre, cojin(0.2, 0.16, 0.24, 0.07, { bulto: 0.03, arruga: 0.02 }), [0.06, 0.27, 0.03], [-0.2, 0, 0.3]).fin();
+  const pf = pantuflas(new Mueble('pantuflas', [1.0, 0.026, -0.72], 0.25).en(2), crema).fin({ roce: false }); yield;
+
+  // Reloj de pared: las manecillas siguen la hora de la página
+  const rl = new Mueble('reloj', [-1.35, 2.02, -D / 2 + 0.03], 0, 'muro');
+  rl.pon(M.nogal, new T.CylinderGeometry(0.23, 0.23, 0.04, 48), [0, 0, 0], [PI / 2, 0, 0]).pon(M.yeso, new T.CylinderGeometry(0.205, 0.205, 0.006, 48), [0, 0, 0.022], [PI / 2, 0, 0]);
+  for (let i = 0; i < 12; i++) rl.pon(M.negro, caja(0.008, i % 3 ? 0.018 : 0.034, 0.004, 0.001, 1), [sin(i * PI / 6) * 0.178, cos(i * PI / 6) * 0.178 - 0.012, 0.027], [0, 0, -i * PI / 6]);
+  rl.fin({ roce: false });
+  c.manecillas = [[0.014, 0.1], [0.009, 0.155]].map(([g, l], i) => { const k = new Mueble('reloj', [0, 0, 0.03 + i * 0.005]).pon(i ? M.laton : M.negro, caja(g, l, 0.004, 0.001, 1), [0, -0.015, 0]).fin({ piso: false, roce: false }); rl.g.add(k.g); return k.g; });
+
+    const b = new Mueble('butaca', [-1.6, 0, 0.55], 1.25);
+  b.en(1).pon(ocre, cil(0.44, 0.42, 0.24, 36), [0, 0.12, 0]).pon(ocre, bola(0.4, 1, 0.26, 1, 28), [0, 0.4, 0.02]);
+  for (let i = 0; i < 11; i++) { const a = mez(-1.75, 1.75, i / 10); b.pon(ocre, cojin(0.19, 0.44 + 0.16 * cos(a * 0.9), 0.15, 0.07, { bulto: 0.012, arruga: 0.003, n: 6 }), [sin(a) * 0.41, 0.17, -cos(a) * 0.41], [0.08, -a, 0]); }
   b.pon(M.nogal, cil(0.3, 0.3, 0.12, 28)).fin().colores(ocre, ['#dfa722', '#b9472f', '#f0e6d4', '#4f7f6a', '#34528f']); yield;
 
   const p = new Mueble('planta', [-2.1, 0, -1.72]);
@@ -400,19 +575,20 @@ function* sala() {
     x.strokeStyle = '#1f4a3b'; x.lineWidth = 7; for (let i = 0; i < 5; i++) { x.beginPath(); x.arc(w * 0.82, h * 0.2, 12 + i * 15, 0, 7); x.stroke(); }
   });
   arte.repeat.set(1 / 1.5, 1); arte.offset.set(0.5, -0.04);
-  q.pon(M.nogal, caja(1.6, 1.08, 0.05, 0.008, 1)).pon(std('#fff', { map: arte }), new T.PlaneGeometry(1.5, 1), [0, 0.54, 0.028]);
+  q.en(1).pon(M.nogal, caja(1.6, 1.08, 0.05, 0.008, 1)).pon(std('#fff', { map: arte }), new T.PlaneGeometry(1.5, 1), [0, 0.54, 0.028]);
   q.fin({ roce: false }); yield;
   const pu = new Mueble('puf', [1.85, 0, 0.75]);
   const ver = M.paño('#4f7f6a');
-  pu.pon(ver, caja(0.62, 0.36, 0.62, 0.16, 5)).fin().colores(ver, ['#4f7f6a', '#c9663d', '#efe4d0', '#7c2230']); yield;
+  pu.en(1).pon(ver, cojin(0.64, 0.37, 0.64, 0.14, { bulto: 0.03, arruga: 0.008, n: 14 })).pon(ver, vivo(0.6, 0.6, 0.18, 0.14)).fin().colores(ver, ['#4f7f6a', '#c9663d', '#efe4d0', '#7c2230']); yield;
 
   const lino = mecer(M.paño('#efe6d6', { side: T.DoubleSide }), 'transformed.x+=0.; transformed.z+=sin(uT*.8+position.x*5.)*.05*(1.-smoothstep(0.,2.3,position.y));');
   const c1 = cortina(lino, 0.75, 2.4).fin({ piso: false, roce: false }), c2 = cortina(lino, 0.75, 2.4).fin({ piso: false, roce: false }); yield;
   for (const [k, z] of [[c1, -1.25], [c2, 1.5]]) { k.modo = 'cuelga'; k.base.set(-W / 2 + 0.13, 0.05, z); k.giro = PI / 2; k.g.rotation.y = PI / 2; k.g.position.copy(k.base); }
   const riel = new Mueble('riel', [-W / 2 + 0.13, 2.47, 0.1], 0, 'muro').pon(M.laton, cil(0.014, 0.014, 3.7, 10), [0, 0, -1.85], [PI / 2, 0, 0]).fin({ roce: false }); yield;
   c.luz = [0.99, 1.62, -0.45];
-  c.gato = [1.02, 0.57, -1.42, -0.5];
-  return c.mete(alf, s, q, p, c1, c2, riel, b, l, pu, me).cierra();
+  c.gato = [1.02, 0.585, -1.38, -0.5]; c.posa = s; c.lampara = l;
+  yield;
+  return c.mete(alf, s, riel, c1, c2, me, l, rl, p, b, q, co, fr, li, pu, mt, rp, ma, ve, cp, ce, pf).cierra();
 }
 
 function* comedor() {
@@ -423,21 +599,29 @@ function* comedor() {
   yield;
   const t = new Mueble('mesa', [0.25, 0, 0.1]);
   t.pon(M.nogal, cil(0.98, 0.94, 0.06, 56), [0, 0.7, 0]).pon(M.nogal, torno([[0, 0], [0.42, 0], [0.42, 0.05], [0.2, 0.1], [0.13, 0.3], [0.16, 0.55], [0.34, 0.7], [0, 0.7]], 36));
-  t.pon(M.yeso, torno([[0, 0], [0.13, 0], [0.24, 0.1], [0.26, 0.13], [0.24, 0.13], [0.12, 0.03], [0, 0.025]], 32), [0.02, 0.76, 0]);
-  for (const [a, b, y] of [[-0.07, 0.02, 0.88], [0.09, 0.04, 0.88], [0, -0.09, 0.88], [0.02, 0.1, 0.89], [0.01, 0.01, 0.95]]) t.pon(M.hoja2, bola(0.062, 1.1, 0.95, 1, 14), [a, y, b]);
+  t.fin(); yield;
+  const sv = new Mueble('servicio', [0.25, 0.76, 0.1]).en(2), fl = new Mueble('frutero', [0.25, 0.76, 0.1]).en(2);
+  fl.pon(M.yeso, torno([[0, 0], [0.13, 0], [0.24, 0.1], [0.26, 0.13], [0.24, 0.13], [0.12, 0.03], [0, 0.025]], 32), [0.02, 0, 0]);
+  for (const [a, b, y] of [[-0.07, 0.02, 0.12], [0.09, 0.04, 0.12], [0, -0.09, 0.12], [0.02, 0.1, 0.13], [0.01, 0.01, 0.19]]) fl.pon(M.hoja2, bola(0.062, 1.1, 0.95, 1, 14), [a, y, b]);
+  fl.fin({ roce: false });
+  const lino = M.paño('#efe4d0');
   for (let i = 0; i < 4; i++) {
     const a = i * PI / 2 + 0.5, x = cos(a) * 0.68, z = sin(a) * 0.68;
-    t.pon(M.yeso, cil(0.155, 0.11, 0.018, 28), [x, 0.76, z]).pon(M.barro, cil(0.1, 0.07, 0.014, 24), [x, 0.776, z]);
-    t.pon(M.vidrio, torno([[0, 0], [0.035, 0], [0.04, 0.11], [0.036, 0.11], [0.032, 0.01], [0, 0.01]], 18), [cos(a + 0.34) * 0.68, 0.76, sin(a + 0.34) * 0.68]);
+    sv.pon(lino, caja(0.4, 0.006, 0.3, 0.002, 1), [x, 0, z], [0, PI / 2 - a, 0]).pon(M.yeso, torno([[0, 0], [0.1, 0], [0.155, 0.016], [0.152, 0.02], [0.1, 0.007], [0, 0.007]], 32), [x, 0.006, z]).pon(M.barro, torno([[0, 0], [0.07, 0], [0.105, 0.014], [0.102, 0.018], [0.07, 0.006], [0, 0.006]], 28), [x, 0.015, z]);
+    for (const k of [-1, 1]) sv.pon(M.laton, caja(0.012, 0.004, 0.17, 0.002, 1), [cos(a + k * 0.27) * 0.68, 0.007, sin(a + k * 0.27) * 0.68], [0, PI / 2 - a, 0]);
+    copa(sv, cos(a + 0.36) * 0.52, 0, sin(a + 0.36) * 0.52);
   }
-  t.fin(); yield;
+  sv.fin({ roce: false });
+  const vl = velas(new Mueble('velas', [0.25, 0.76, 0.1]).en(2), [[-0.3, 0, 0.12, 0.2, 0.014], [0.3, 0, -0.14, 0.24, 0.014]]);
+  for (const [x, z] of [[-0.3, 0.12], [0.3, -0.14]]) vl.pon(M.laton, cil(0.02, 0.05, 0.03, 24), [x, 0, z]);
+  vl.fin({ roce: false }); yield;
 
   // Cuatro sillas, todas distintas
   const silla = (n, ang, col, lista) => {
     const m = new Mueble('silla', [0.25 + cos(ang) * 1.14, 0, 0.1 + sin(ang) * 1.14], PI / 2 - ang + PI);
     const te = col ? M.paño(col) : M.encino, md = n % 2 ? M.encino : M.nogal;
     for (const [x, z] of [[-0.19, 0.18], [0.19, 0.18], [-0.19, -0.19], [0.19, -0.19]]) m.pon(n === 2 ? M.negro : md, tubo([[x * 1.12, 0, z * 1.15], [x, 0.44, z]], 0.018, 2, 8));
-    m.pon(te, caja(0.46, 0.07, 0.44, 0.034, 3), [0, 0.43, 0]);
+    m.pon(te, col ? cojin(0.47, 0.075, 0.45, 0.035, { bulto: 0.014, arruga: 0.002, n: 8 }) : caja(0.46, 0.04, 0.44, 0.018, 3), [0, 0.435, 0]);
     if (n === 0) { m.pon(md, tubo([[-0.2, 0.45, -0.19], [-0.23, 0.78, -0.25], [0, 0.88, -0.29], [0.23, 0.78, -0.25], [0.2, 0.45, -0.19]], 0.019, 30)); for (const x of [-0.1, 0, 0.1]) m.pon(md, tubo([[x * 0.9, 0.46, -0.19], [x, 0.85, -0.28]], 0.01, 2, 6)); }
     if (n === 1) { m.pon(te, caja(0.48, 0.3, 0.07, 0.034, 3), [0, 0.6, -0.23], [-0.14, 0, 0]); for (const x of [-0.18, 0.18]) m.pon(md, tubo([[x, 0.44, -0.18], [x, 0.7, -0.24]], 0.016, 2, 6)); }
     if (n === 2) m.pon(te, caja(0.46, 0.46, 0.08, 0.04, 4), [0, 0.46, -0.21], [-0.13, 0, 0]);
@@ -456,30 +640,31 @@ function* comedor() {
   for (let i = 1; i < 9; i++) { const f = PI * i / 9; la.pon(M.papel, aro(sin(f) * 0.464, 0.006, 40), [0, cos(f) * 0.38, 0], [PI / 2, 0, 0]); }
   la.pon(M.negro, cil(0.008, 0.008, 0.9, 6), [0, 0.36, 0]).fin({ roce: false }); yield;
 
-  const cr = new Mueble('credenza', [0.5, 0, -1.9]);
+  const cr = new Mueble('credenza', [0.5, 0, -1.9]).en(1);
   cr.pon(M.encino, caja(2.2, 0.55, 0.46, 0.03, 2), [0, 0.2, 0]);
   for (const x of [-0.73, 0, 0.73]) { cr.pon(M.encino, caja(0.69, 0.48, 0.02, 0.008, 1), [x, 0.235, 0.232]); cr.pon(M.laton, bola(0.018, 1, 1, 1, 10), [x + 0.27, 0.48, 0.258]); }
   for (const x of [-0.95, 0.95]) for (const z of [-0.16, 0.16]) cr.pon(M.negro, cil(0.017, 0.013, 0.2, 10), [x, 0, z]);
   cr.pon(M.barro, torno([[0, 0], [0.09, 0], [0.15, 0.12], [0.12, 0.28], [0.05, 0.36], [0.06, 0.42], [0.045, 0.42], [0.04, 0.35], [0, 0.35]]), [-0.75, 0.75, 0]);
   cr.pon(M.yeso, torno([[0, 0], [0.07, 0], [0.11, 0.1], [0.06, 0.22], [0.035, 0.3], [0.03, 0.3], [0, 0.28]]), [-0.45, 0.75, 0.04]);
-  libros(cr, 0.75, 0.75, 0, 5); cr.fin(); yield;
+  libros(cr, 0.75, 0.75, 0, 5); pampas(cr, -0.75, 1.1, 0, 8, 0.34); cr.fin(); yield;
 
-  const es = new Mueble('espejo', [0.5, 1.75, -D / 2 + 0.03], 0, 'muro');
+  const es = new Mueble('espejo', [0.5, 1.75, -D / 2 + 0.03], 0, 'muro').en(1);
   es.pon(M.laton, aro(0.48, 0.028, 56)).pon(std('#d9dfdc', { metalness: 1, roughness: 0.06 }), new T.CylinderGeometry(0.47, 0.47, 0.02, 56), [0, 0, 0], [PI / 2, 0, 0]).fin({ roce: false }); yield;
 
-  const p = new Mueble('planta', [2.05, 0, -1.75]);
+  const p = new Mueble('planta', [2.05, 0, -1.75]).en(1);
   p.pon(M.yeso, torno([[0, 0], [0.16, 0], [0.22, 0.2], [0.2, 0.4], [0.17, 0.4], [0.17, 0.34], [0, 0.34]]));
   p.pon(M.nogal, tubo([[0, 0.3, 0], [0.04, 0.8, 0.02], [-0.02, 1.25, 0]], 0.022, 12, 7));
   planta(p, 22, 0.95, 0.3, 0.14, mecer(M.hoja2, 'transformed.x+=sin(uT+position.y*3.)*.02*max(position.y-.8,0.);'), 0.95); p.fin(); yield;
   c.luz = [0.25, 1.55, 0.1];
-  c.gato = [-1.55, 0.0, 1.25, 0.7];
-  return c.mete(t, ...si, cr, es, p, la).cierra();
+  c.gato = [-1.55, 0.0, 1.25, 0.7]; c.posa = t; c.lampara = la;
+  yield;
+  return c.mete(t, ...si, la, cr, es, p, sv, fl, vl).cierra();
 }
 
 function* recamara() {
   const c = new Cuarto('recamara', {
     muro: ['#34528f', '#b7664a', '#e6ddcd', '#3d6b58'],
-    piso: std('#ffffff', { map: madera(['#8d6242', '#996d4b', '#80573a', '#a37753'], '#472811', 7, 1.6), roughness: 0.5 }),
+    piso: duela(['#8d6242', '#996d4b', '#80573a', '#a37753'], '#472811', 7, 1.6),
   });
   yield;
   const lana = M.paño('#27406b'), lino = M.paño('#f2ebdf'), vino = M.paño('#8c2f36');
@@ -493,26 +678,27 @@ function* recamara() {
   tap.pon(std('#fff', { map: tex, roughness: 1 }), caja(3.4, 0.025, 2.2, 0.012, 1)).fin({ piso: false, roce: false }); yield;
 
   const ca = new Mueble('cama', [0.3, 0.02, -0.92]);
-  ca.pon(M.nogal, caja(1.96, 0.2, 2.14, 0.04, 2), [0, 0.1, 0]).pon(lino, caja(1.86, 0.26, 2.04, 0.1, 4), [0, 0.28, 0]);
-  ca.pon(lino, caja(2, 0.2, 1.45, 0.095, 5), [0, 0.42, 0.33]).pon(lino, caja(2.02, 0.12, 0.34, 0.058, 4), [0, 0.54, -0.28]);
-  ca.pon(vino, caja(2.06, 0.15, 0.62, 0.07, 4), [0, 0.5, 0.66]);
-  for (const x of [-0.46, 0.46]) ca.pon(lino, caja(0.78, 0.46, 0.2, 0.095, 5), [x, 0.5, -0.82], [-0.42, 0, 0]);
-  const oc = M.paño('#dfa722');
-  for (const x of [-0.32, 0.34]) ca.pon(oc, caja(0.5, 0.36, 0.16, 0.075, 4), [x, 0.53, -0.56], [-0.5, 0.06, 0]);
+  ca.pon(M.nogal, caja(1.96, 0.2, 2.14, 0.03, 2), [0, 0.1, 0]).pon(lino, cojin(1.86, 0.26, 2.04, 0.08, { bulto: 0.01, n: 12 }), [0, 0.28, 0]);
+  ca.pon(lino, cojin(2.02, 0.2, 1.45, 0.08, { bulto: 0.03, arruga: 0.013, n: 18 }), [0, 0.41, 0.33]).pon(lino, cojin(2.04, 0.12, 0.36, 0.055, { bulto: 0.015, arruga: 0.01, n: 14 }), [0, 0.54, -0.28]); yield;
+  ca.pon(vino, cojin(2.08, 0.17, 0.64, 0.07, { bulto: 0.022, arruga: 0.012, n: 15 }), [0, 0.49, 0.66]); yield;
+  for (const x of [-0.46, 0.46]) ca.pon(lino, cojin(0.78, 0.46, 0.18, 0.08, { bulto: 0.06, arruga: 0.012, n: 12 }), [x, 0.5, -0.82], [-0.42, 0, 0]);
+  const oc = M.paño('#dfa722'), cj = new Mueble('cojines', [0.3, 0.02, -0.92]).en(1);
+  for (const x of [-0.32, 0.34]) cj.pon(oc, cojin(0.5, 0.36, 0.14, 0.065, { bulto: 0.05, arruga: 0.01 }), [x, 0.54, -0.55], [-0.5, 0.06, 0]);
+  cj.modo = 'cae'; cj.fin({ piso: false, roce: false });
   for (const x of [-0.88, 0.88]) for (const z of [-0.95, 0.95]) ca.pon(M.nogal, cil(0.03, 0.025, 0.12, 10), [x, 0, z]);
   ca.fin().colores(vino, ['#8c2f36', '#dfa722', '#356b52', '#c9663d']); yield;
 
   const buro = (x, pila) => {
-    const m = new Mueble('buro', [x, 0, -1.72]);
+    const m = new Mueble('buro', [x, 0, -1.72]).en(1);
     m.pon(M.nogal, cil(0.25, 0.25, 0.42, 36), [0, 0.04, 0]).pon(M.laton, cil(0.255, 0.255, 0.02, 36), [0, 0.46, 0]);
     m.pon(M.barro, torno([[0, 0], [0.08, 0], [0.1, 0.07], [0.05, 0.15], [0.02, 0.22], [0, 0.22]]), [0, 0.48, 0]);
     m.pon(M.papel, torno([[0.17, 0], [0.11, 0.22], [0.105, 0.22], [0.165, 0]], 32), [0, 0.66, 0]).pon(M.foco, bola(0.05, 1, 1, 1, 12), [0, 0.74, 0]);
     if (pila) libros(m, 0.02, 0.48, 0.17, 2);
     return m.fin();
   };
-  const ba = new Mueble('banca', [0.3, 0.02, 0.62]);
+  const ba = new Mueble('banca', [0.3, 0.02, 0.62]).en(1);
   const tb = M.paño('#e0b98c');
-  ba.pon(tb, caja(1.35, 0.15, 0.42, 0.07, 4), [0, 0.3, 0]);
+  ba.pon(tb, cojin(1.35, 0.15, 0.42, 0.06, { bulto: 0.02, n: 12 }), [0, 0.3, 0]).pon(tb, vivo(1.34, 0.41, 0.375));
   for (const x of [-0.55, 0.55]) for (const z of [-0.14, 0.14]) ba.pon(M.nogal, cil(0.022, 0.018, 0.32, 10), [x, 0, z]);
   ba.fin().colores(tb, ['#e0b98c', '#4f7f6a', '#7c2230']); yield;
 
@@ -525,8 +711,15 @@ function* recamara() {
   for (const [k, z] of [[c1, -1.25], [c2, 1.5]]) { k.modo = 'cuelga'; k.base.set(-W / 2 + 0.13, 0.05, z); k.giro = PI / 2; k.g.rotation.y = PI / 2; k.g.position.copy(k.base); }
   const riel = new Mueble('riel', [-W / 2 + 0.13, 2.47, 0.1], 0, 'muro').pon(M.negro, cil(0.014, 0.014, 3.7, 10), [0, 0, -1.85], [PI / 2, 0, 0]).fin({ roce: false }); yield;
   c.luz = [1.35, 1.25, -1.2];
-  c.gato = [0.75, 0.66, -0.2, 0.4];
-  return c.mete(cab, tap, ca, buro(-1.02, true), buro(1.62, false), ba, p, c1, c2, riel).cierra();
+  const pf = pantuflas(new Mueble('pantuflas', [1.62, 0.026, -0.35], -0.5).en(2), vino).fin({ roce: false });
+  const ch = new Mueble('charola', [-0.1, 0.665, -0.42], 0.2).en(2); ch.pon(M.encino, caja(0.46, 0.022, 0.3, 0.01, 2)).pon(M.barro, torno([[0, 0], [0.035, 0], [0.045, 0.075], [0.04, 0.075], [0.032, 0.01], [0, 0.01]], 24), [-0.13, 0.022, 0.03]); libros(ch, 0.09, 0.022, 0, 2); ch.fin({ roce: false });
+  const mb = new Mueble('manta', [0.75, 0, 0.62]).en(2);
+  mb.pon(M.paño('#ead9b8'), cojin(0.4, 0.09, 0.36, 0.04, { bulto: 0.012, arruga: 0.012, n: 12 }), [0, 0.475, 0]).pon(vino, cojin(0.34, 0.06, 0.3, 0.028, { bulto: 0.01, arruga: 0.01 }), [0, 0.565, 0]).fin({ piso: false, roce: false });
+  const ct = cesto(new Mueble('cesto', [2.1, 0, 0.75]).en(2)); pampas(ct, 0, 0.1, 0, 12, 0.75); ct.fin(); yield;
+  c.gato = [0.75, 0.66, -0.2, 0.4]; c.posa = ca;
+  const bu = [buro(-1.02, true), buro(1.62, false)]; c.lampara = bu[1];
+  yield;
+  return c.mete(cab, tap, ca, riel, c1, c2, ...bu, cj, ba, p, ch, mb, pf, ct).cierra();
 }
 
 function* cocina() {
@@ -544,9 +737,13 @@ function* cocina() {
   g.pon(M.negro, caja(0.72, 0.012, 0.46, 0.005, 1), [1.3, 0.905, 0]);
   for (const [x, z] of [[1.13, -0.1], [1.47, -0.1], [1.13, 0.12], [1.47, 0.12]]) g.pon(M.negro, aro(0.075, 0.009, 20), [x, 0.925, z], [PI / 2, 0, 0]);
   g.pon(M.laton, tubo([[-0.1, 0.9, -0.2], [-0.1, 1.22, -0.2], [-0.1, 1.28, -0.1], [-0.1, 1.2, 0.02]], 0.014, 24, 8));
-  // Olla, tablas y frascos
-  g.pon(M.barro, torno([[0, 0], [0.13, 0], [0.15, 0.08], [0.14, 0.16], [0.145, 0.17], [0.05, 0.2], [0, 0.2]]), [1.13, 0.93, -0.1]).pon(M.barro, bola(0.022, 1, 1, 1, 10), [1.13, 1.14, -0.1]);
-  g.pon(M.encino, caja(0.28, 0.4, 0.022, 0.01, 2), [0.45, 0.905, -0.24], [-0.1, 0, 0]).pon(M.nogal, caja(0.2, 0.3, 0.02, 0.01, 2), [0.62, 0.905, -0.2], [-0.12, 0, 0]);
+  // Olla, tablas, aceite y utensilios
+  const ol = new Mueble('olla', [0, 0, -1.9]).en(2);
+  ol.pon(M.barro, torno([[0, 0], [0.13, 0], [0.15, 0.08], [0.14, 0.16], [0.145, 0.17], [0.05, 0.2], [0, 0.2]]), [1.13, 0.93, -0.1]).pon(M.barro, bola(0.022, 1, 1, 1, 10), [1.13, 1.14, -0.1]);
+  ol.pon(M.encino, caja(0.28, 0.4, 0.022, 0.01, 2), [0.45, 0.905, -0.24], [-0.1, 0, 0]).pon(M.nogal, caja(0.2, 0.3, 0.02, 0.01, 2), [0.62, 0.905, -0.2], [-0.12, 0, 0]);
+  ol.pon(M.yeso, cil(0.055, 0.05, 0.13, 20), [1.78, 0.905, -0.1]); for (let i = 0; i < 5; i++) ol.pon(M.encino, tubo([[1.78, 0.95, -0.1], [1.78 + azar(-0.07, 0.07), 1.2 + azar(0.06), -0.1 + azar(-0.05, 0.05)]], 0.007, 2, 6));
+  ol.pon(M.vidrio, torno([[0, 0], [0.035, 0], [0.037, 0.14], [0.014, 0.19], [0.014, 0.24], [0, 0.24]], 18), [0.85, 0.905, -0.12]).pon(M.encino, cil(0.011, 0.011, 0.025, 10), [0.85, 1.145, -0.12]);
+  ol.fin({ piso: false, roce: false });
   g.fin().colores(verde, ['#234a3c', '#27406b', '#7c2230', '#c9983a']); yield;
 
   const al = new Mueble('alacena', [-1.98, 0, -1.87]);
@@ -554,7 +751,7 @@ function* cocina() {
   for (const x of [-0.24, 0.24]) { al.pon(verde, caja(0.465, 2.2, 0.022, 0.01, 1), [x, 0.1, 0.32]); al.pon(M.laton, caja(0.018, 0.42, 0.024, 0.008, 1), [x > 0 ? 0.06 : -0.06, 1, 0.345]); }
   al.fin(); yield;
 
-  const re = new Mueble('repisa', [0.55, 1.62, -D / 2 + 0.14], 0, 'muro');
+  const re = new Mueble('repisa', [0.55, 1.62, -D / 2 + 0.14], 0, 'muro').en(1);
   re.pon(M.nogal, caja(2.5, 0.05, 0.26, 0.01, 1));
   for (const x of [-0.95, -0.72, -0.49]) re.pon(M.yeso, torno([[0, 0], [0.06, 0], [0.095, 0.1], [0.085, 0.1], [0.05, 0.015], [0, 0.015]], 20), [x, 0.05, 0]);
   for (let i = 0; i < 5; i++) re.pon(i % 2 ? M.barro : M.yeso, cil(0.12, 0.1, 0.022, 24), [-0.12, 0.05 + i * 0.024, 0]);
@@ -566,14 +763,18 @@ function* cocina() {
 
   const is = new Mueble('isla', [0.35, 0, 0.35]);
   is.pon(M.rojoM, caja(2.2, 0.08, 0.95, 0.02, 2), [0, 0.86, 0]).pon(M.rojoM, caja(2.06, 0.86, 0.8, 0.012, 1));
-  is.pon(M.encino, torno([[0, 0], [0.12, 0], [0.24, 0.09], [0.25, 0.12], [0.23, 0.12], [0.11, 0.03], [0, 0.025]], 30), [-0.55, 0.94, 0]);
-  for (const [x, z, k] of [[-0.64, 0, 1], [-0.48, 0.05, 1], [-0.55, -0.08, 0], [-0.55, 0.1, 0]]) is.pon(k ? M.libros[5] : M.hoja2, bola(0.07, 1, 0.94, 1, 16), [x, 1.05, z]);
-  libros(is, 0.45, 0.94, -0.1, 2);
-  is.fin(); yield;
+  const ta = new Mueble('fruta', [0.35, 0, 0.35]).en(2);
+  ta.pon(M.encino, torno([[0, 0], [0.12, 0], [0.24, 0.09], [0.25, 0.12], [0.23, 0.12], [0.11, 0.03], [0, 0.025]], 30), [-0.55, 0.94, 0]);
+  for (const [x, z, k] of [[-0.64, 0, 1], [-0.48, 0.05, 1], [-0.55, -0.08, 0], [-0.55, 0.1, 0]]) ta.pon(k ? M.libros[5] : M.hoja2, bola(0.07, 1, 0.94, 1, 16), [x, 1.05, z]);
+  const pn = new Mueble('pan', [0.35, 0.94, 0.35]).en(2);
+  pn.pon(M.nogal, caja(0.46, 0.024, 0.27, 0.011, 2), [0.02, 0, 0.12], [0, 0.18, 0]).pon(std('#b9773a', { roughness: 0.9 }), cojin(0.25, 0.1, 0.12, 0.05, { bulto: 0.012, arruga: 0.005 }), [-0.04, 0.024, 0.12], [0, 0.3, 0]);
+  for (let i = 0; i < 3; i++) pn.pon(std('#e9c791', { roughness: 1 }), caja(0.018, 0.085, 0.1, 0.008, 2), [0.13 + i * 0.026, 0.026, 0.1], [0, 0.3, -0.35 - i * 0.25]);
+  pn.pon(M.laton, caja(0.02, 0.004, 0.17, 0.001, 1), [0.2, 0.026, 0.19], [0, 1.2, 0]).pon(M.negro, caja(0.024, 0.016, 0.1, 0.006, 1), [0.32, 0.026, 0.235], [0, 1.2, 0]).fin({ roce: false });
+  ta.fin({ piso: false, roce: false }); is.fin(); yield;
 
   const banco = (x, k) => {
-    const m = new Mueble('banco', [x, 0, 1.22]), a = M.paño(k);
-    m.pon(a, cil(0.2, 0.19, 0.08, 28), [0, 0.62, 0]);
+    const m = new Mueble('banco', [x, 0, 1.22]).en(1), a = M.paño(k);
+    m.pon(a, cil(0.2, 0.19, 0.05, 32), [0, 0.62, 0]).pon(a, bola(0.198, 1, 0.22, 1, 28), [0, 0.67, 0]);
     for (let i = 0; i < 4; i++) { const r = i * PI / 2 + PI / 4; m.pon(M.negro, tubo([[cos(r) * 0.22, 0, sin(r) * 0.22], [cos(r) * 0.13, 0.63, sin(r) * 0.13]], 0.012, 2, 8)); }
     return m.pon(M.negro, aro(0.185, 0.009, 28), [0, 0.24, 0], [PI / 2, 0, 0]).fin().colores(a, [k, '#7c2230', '#27406b', '#efe4d0']);
   };
@@ -583,8 +784,9 @@ function* cocina() {
     return m.pon(M.negro, cil(0.007, 0.007, 1.1, 6), [0, 0.22, 0]).fin({ roce: false });
   };
   c.luz = [0.35, 1.55, 0.35];
-  c.gato = [0.98, 0.94, 0.42, 0.5];
-  return c.mete(al, g, re, is, banco(-0.1, '#dfa722'), banco(0.85, '#dfa722'), cuelga(-0.2), cuelga(0.9)).cierra();
+  c.gato = [0.98, 0.94, 0.42, 0.5]; c.posa = is; const cu = [cuelga(-0.2), cuelga(0.9)]; c.lampara = cu[0];
+  yield;
+  return c.mete(al, g, is, ...cu, re, banco(-0.1, '#dfa722'), banco(0.85, '#dfa722'), ol, ta, pn).cierra();
 }
 
 /* ---------- Azotea, banqueta y jacaranda ---------- */
@@ -640,17 +842,18 @@ function gato() {
   const co = new Mueble('gato', [0.02, 0.035, -0.12]);
   co.pon(pelo, tubo([[0, 0, 0], [0.16, 0, -0.02], [0.24, 0.02, 0.08], [0.22, 0.05, 0.2], [0.17, 0.1, 0.22]], 0.026, 26, 9)).fin({ piso: false });
   m.g.add(co.g); co.g.userData.mueble = m;
+  yaRematado();
   m.g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return { m, cabeza: ca.g, cola: co.g };
 }
 
 /* ---------- Luz por hora ---------- */
 const LUZ = {
-  '10am': { sol: [-1, 0.86, 0.5], c: '#ffedcf', i: 3.5, cielo: '#dcebf2', ci: 1.0, amb: 0.6, lam: 0 },
-  medio: { sol: [-0.75, 1, 0.8], c: '#fff3dc', i: 3.1, cielo: '#e8eff0', ci: 1.1, amb: 0.62, lam: 0.12 },
-  '6pm': { sol: [-1, 0.4, 0.42], c: '#ff9440', i: 4.4, cielo: '#e9a27e', ci: 0.75, amb: 0.4, lam: 0.4 },
-  tarde: { sol: [-1, 0.52, 0.62], c: '#ffb070', i: 2.5, cielo: '#9db2dc', ci: 0.85, amb: 0.45, lam: 0.6 },
-  '10pm': { sol: [-0.8, 1, 0.5], c: '#86a5e8', i: 0.55, cielo: '#34466f', ci: 0.5, amb: 0.13, lam: 1 },
+  '10am': { sol: [-1, 0.86, 0.5], c: '#ffedcf', i: 2.9, cielo: '#e6eef0', ci: 1.9, amb: 0.8, lam: 0 },
+  medio: { sol: [-0.75, 1, 0.8], c: '#fff3dc', i: 2.7, cielo: '#e8eff0', ci: 1.8, amb: 0.8, lam: 0.12 },
+  '6pm': { sol: [-1, 0.4, 0.42], c: '#ff9440', i: 4.0, cielo: '#efb596', ci: 1.6, amb: 0.6, lam: 0.4 },
+  tarde: { sol: [-1, 0.52, 0.62], c: '#ffb070', i: 2.4, cielo: '#a9badc', ci: 1.4, amb: 0.6, lam: 0.6 },
+  '10pm': { sol: [-0.8, 1, 0.5], c: '#86a5e8', i: 0.55, cielo: '#34466f', ci: 0.8, amb: 0.2, lam: 1 },
 };
 for (const l of Object.values(LUZ)) { l.sol = v3(l.sol).normalize(); l.c = new T.Color(l.c); l.cielo = new T.Color(l.cielo); }
 const luzEntre = (a, b, t, o) => {
@@ -665,17 +868,20 @@ const respiro = () => new Promise((ok) => setTimeout(ok, 0));
 // Trabaja en ratos de pocos milisegundos para no trabar el teléfono
 async function porPartes(g, descanso = 0) {
   let t = performance.now();
+  const pausa = async () => { if (performance.now() - t > 6) { await new Promise((ok) => setTimeout(ok, descanso)); t = performance.now(); } };
   for (;;) {
     const { done, value } = g.next();
+    for (const _ of rematar()) await pausa();
     if (done) return value;
-    if (performance.now() - t > 6) { await new Promise((ok) => setTimeout(ok, descanso)); t = performance.now(); }
+    await pausa();
   }
 }
 
 export async function crearEscena(lienzoEl, { quieto = false, movil = false } = {}) {
   const R = new T.WebGLRenderer({ canvas: lienzoEl, antialias: true, alpha: true, powerPreference: 'high-performance' });
   R.outputColorSpace = T.SRGBColorSpace;
-  R.toneMapping = T.NeutralToneMapping; R.toneMappingExposure = 1.02;
+  sombrasSuaves(movil ? 9 : 18);
+  R.toneMapping = T.AgXToneMapping; R.toneMappingExposure = 1.55;
   R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.shadowMap.autoUpdate = false;
   let nitidez = min(devicePixelRatio || 1, movil ? 1.75 : 2);
   R.setPixelRatio(nitidez);
@@ -699,10 +905,10 @@ export async function crearEscena(lienzoEl, { quieto = false, movil = false } = 
   const LUGAR = [[0, 1], [0, 0], [1, 1], [1, 0]]; // sala y recámara arriba, comedor y cocina abajo
 
   const sol = new T.DirectionalLight('#fff', 3); sol.castShadow = true;
-  sol.shadow.mapSize.setScalar(movil ? 1024 : 2048); sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.03; sol.shadow.radius = 3;
+  sol.shadow.mapSize.setScalar(movil ? 1024 : 2048); sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.03; 
   const cielo = new T.HemisphereLight('#fff', '#8a6a4c', 1);
   const foco = new T.SpotLight('#ffc27a', 0, 9, 1.15, 0.85, 1.6); foco.castShadow = true;
-  foco.shadow.mapSize.setScalar(movil ? 512 : 1024); foco.shadow.bias = -0.002; foco.shadow.normalBias = 0.03; foco.shadow.radius = 5; foco.shadow.camera.near = 0.3;
+  foco.shadow.mapSize.setScalar(movil ? 512 : 1024); foco.shadow.bias = -0.002; foco.shadow.normalBias = 0.03; foco.shadow.radius = movil ? -4 : -8; foco.shadow.camera.near = 0.3;
   S.add(sol, sol.target, cielo, foco, foco.target);
   const CUATRO = [0, 1, 2, 3], bombillas = CUATRO.map(() => { const p = new T.PointLight('#ffb765', 0, 7.5, 1.7); S.add(p); return p; });
 
@@ -710,6 +916,13 @@ export async function crearEscena(lienzoEl, { quieto = false, movil = false } = 
   const sombraT = lienzo(128, 128, (x, w) => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,.62)'); g.addColorStop(0.45, 'rgba(0,0,0,.34)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w); });
   sombraT.repeat.set(1, 1);
   const sombras = CUATRO.map(() => { const s = new T.Mesh(new T.PlaneGeometry(W * 1.75, D * 1.9), new T.MeshBasicMaterial({ map: sombraT, transparent: true, depthWrite: false, opacity: 0.55 })); s.rotation.x = -PI / 2; S.add(s); return s; });
+
+  // Polvo fino flotando en la luz de la ventana
+  const pg = new T.BufferGeometry(), pp = new Float32Array(90 * 3);
+  for (let i = 0; i < 90; i++) pp.set([azar(-2.4, 1.2), azar(0.15, 2.3), azar(-1.5, 1.9)], i * 3);
+  pg.setAttribute('position', new T.BufferAttribute(pp, 3));
+  const polvo = new T.Points(pg, mecer(new T.PointsMaterial({ color: '#fff0d0', size: 0.016, transparent: true, opacity: 0, depthWrite: false }), 'transformed+=vec3(sin(uT*.23+position.y*9.),sin(uT*.17+position.x*7.),cos(uT*.2+position.z*8.))*.14;'));
+  polvo.frustumCulled = false; S.add(polvo);
 
   /* Estado */
   const meta = { e: 0, p: 0, hora: 0 }, real = { e: 0, p: 0, hora: 0 };
@@ -770,9 +983,9 @@ export async function crearEscena(lienzoEl, { quieto = false, movil = false } = 
   let cuadro = 0;
   function paso(dt) {
     t += dt; reloj.value = quieto ? 0 : t; vida = min(1, vida + dt / 0.9); cuadro++;
-    const k = quieto ? 1 : 1 - Math.exp(-dt * 6.5);
+    const k = quieto ? 1 : 1 - Math.exp(-dt * 9);
     const antes = real.e + real.p + real.hora;
-    real.e += ((quieto ? Math.round(meta.e) : meta.e) - real.e) * k; real.p += (meta.p - real.p) * k; real.hora += (meta.hora - real.hora) * (quieto ? 1 : 1 - Math.exp(-dt * 4));
+    real.e += ((quieto ? Math.round(meta.e) : meta.e) - real.e) * k; real.p += (meta.p - real.p) * k; real.hora += (meta.hora - real.hora) * (quieto ? 1 : 1 - Math.exp(-dt * 6));
     if (abs(real.e + real.p + real.hora - antes) > 1e-4) pideSombra = true;
     raton.sx += (raton.x - raton.sx) * (1 - Math.exp(-dt * 4)); raton.sy += (raton.y - raton.sy) * (1 - Math.exp(-dt * 4));
 
@@ -793,15 +1006,18 @@ export async function crearEscena(lienzoEl, { quieto = false, movil = false } = 
       c.meta = n === 0 ? (vacia ? 0 : 1) : (abs(meta.e - n) < 0.55 || meta.e > n || c.visto ? 1 : 0);
       if (n > 0 && c.meta) c.visto = true;
       if (meta.e > 3.2) c.meta = 1;
-      if (quieto) c.t = c.meta * c.dura; else c.t = c.meta ? min(c.dura, c.t + dt) : max(0, c.t - dt * 1.7);
+      c.edad = c.meta ? c.edad + dt * (meta.e > 3.2 ? 4 : 1) : 0;
+      c.lleno = quieto ? c.meta : lim(c.lleno + (c.meta ? dt / 1.4 : -dt));
       if (!c.g.visible) return;
       for (const m of c.muebles) {
-        const a = lim((c.t - m.orden * 0.11) / 0.8); m.llega = a;
+        const toca = c.meta && (quieto || c.edad >= (n === 0 && m.fase ? 0 : m.espera)) && (n > 0 || real.hora >= m.hora);
+        m.t = quieto ? +toca : lim(m.t + (toca ? dt / 0.75 : -dt / 0.45));
+        const a = m.llega = m.t;
         llegada(m, a, dt);
         if (m.i !== undefined) c.m[m.i].w = m.modo === 'cae' ? suave((a - 0.35) / 0.2) : a;
         if (m.tinte) m.tinte.mat.color.lerp(m.tinte.meta, 1 - Math.exp(-dt * 7));
       }
-      const pint = n === 0 ? suave(c.t / c.dura) : 1;
+      const pint = n === 0 ? suave(c.lleno) : 1;
       A.set(0, 0, 0); c.tono ??= c.muro.mat.color.clone();
       c.tono.lerp(c.muro.meta, 1 - Math.exp(-dt * 6));
       c.muro.mat.color.copy(CRUDO).lerp(c.tono, pint);
@@ -814,7 +1030,7 @@ export async function crearEscena(lienzoEl, { quieto = false, movil = false } = 
 
     // Gato: en cada cuarto está en un lugar distinto
     const gc = real.e > 3.75 && pCasa > 0.5 ? 4 : min(3, foc), casa = C[gc] || C[0], pg = casa.gato;
-    const listo = gc === 4 ? lim((pCasa - 0.5) / 0.04) : lim((casa.t - casa.dura + 0.35) / 0.35);
+    const listo = gc === 4 ? lim((pCasa - 0.5) / 0.04) : lim((casa.posa.llega - 0.8) / 0.2);
     if (gc === 4) { G.m.g.position.set(-2.2, 2 * (H + LOSA), 1.4); G.m.g.rotation.y = 0.5; }
     else { G.m.g.position.copy(casa.g.position).add(A.set(pg[0], pg[1], pg[2])); G.m.g.rotation.y = pg[3]; }
     G.m.salto = max(0, G.m.salto - dt / 0.6);
@@ -826,20 +1042,23 @@ export async function crearEscena(lienzoEl, { quieto = false, movil = false } = 
 
     // Luz
     luzDe(i, i === 0 ? 0 : real.p, L1); luzDe(min(4, i + 1), i + 1 === 4 ? pCasa : 0, L2); luzEntre(L1, L2, f, L);
-    const ap = i === 0 && f < 0.5 ? suave(C[0].t / C[0].dura) : 1;
+    const ap = i === 0 && f < 0.5 ? suave(C[0].lleno) : 1;
     encuadre(i, i === meta0() ? real.p : (i < meta.e ? 1 : 0), q1); encuadre(min(4, i + 1), i + 1 === meta0() ? real.p : 0, q2);
     TG.copy(q1.t).lerp(q2.t, f);
     const radio = mez(4.6, 10.5, suave(enCasa));
     sol.color.copy(L.c); sol.intensity = L.i; sol.target.position.copy(TG); sol.position.copy(TG).addScaledVector(L.sol, 22);
     const sc = sol.shadow.camera;
-    if (abs(sc.right - radio) > 0.05) { sc.left = -radio; sc.right = radio; sc.top = radio; sc.bottom = -radio; sc.near = 4; sc.far = 42; sc.updateProjectionMatrix(); }
+    if (abs(sc.right - radio) > 0.05) { sc.left = -radio; sc.right = radio; sc.top = radio; sc.bottom = -radio; sc.near = 4; sc.far = 42; sc.updateProjectionMatrix(); sol.shadow.radius = 38 * 0.05 * sol.shadow.mapSize.x / (2 * radio); }
     cielo.color.copy(L.cielo); cielo.intensity = L.ci; S.environmentIntensity = L.amb;
     const lam = L.lam * ap;
     M.papel.emissiveIntensity = lam * 1.25; M.foco.emissiveIntensity = lam * 3.2;
+    const titila = quieto ? 1 : 1 + 0.16 * sin(t * 11) * sin(t * 7.3); M.llama.emissiveIntensity = (0.6 + lam * 5) * titila; M.cera.emissiveIntensity = lam * 0.35 * titila;
+    const hr = real.hora < 1 ? 10 + real.hora * 8 : 18 + (real.hora - 1) * 4, [mh, mm] = C[0].manecillas; mh.rotation.z = -hr / 12 * 2 * PI; mm.rotation.z = -hr * 2 * PI;
+    polvo.visible = C[0].g.visible && !quieto; polvo.position.copy(C[0].g.position); polvo.material.opacity = 0.5 * lim(L.i / 4) * (1 - enCasa);
     const cf = C[min(3, foc)] || C[0];
     foco.position.copy(cf.g.position).add(A.set(...cf.luz)); foco.target.position.copy(foco.position).add(A.set(0, -2, 0.05));
-    foco.intensity = lam * 46 * (1 - enCasa) * cf.muebles[0].llega;
-    C.forEach((c, n) => { bombillas[n].position.copy(c.g.position).add(A.set(c.luz[0], c.luz[1] - 0.05, c.luz[2] + 0.25)); bombillas[n].intensity = c.g.visible ? lam * mez(n === min(3, foc) ? 9 : 0, 15, enCasa) : 0; });
+    foco.intensity = lam * 46 * (1 - enCasa) * cf.lampara.llega;
+    C.forEach((c, n) => { bombillas[n].position.copy(c.g.position).add(A.set(c.luz[0], c.luz[1] - 0.05, c.luz[2] + 0.25)); bombillas[n].intensity = c.g.visible ? lam * c.lampara.llega * mez(n === min(3, foc) ? 9 : 0, 15, enCasa) : 0; });
 
     // Cámara
     const viaje = quieto ? 0 : sin(PI * f) * 0.42, d = mez(q1.d, q2.d, f) * (1 + viaje) * mez(1.09, 1, 1 - Math.pow(1 - vida, 3));

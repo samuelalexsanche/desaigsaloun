@@ -9,9 +9,9 @@ const lienzo = $('#casa'), rotulo = $('.rotulo'), contacto = $('#contacto');
 const tramos = $$('.tramo'), nota = $('.nota'), botones = $$('[data-ir]'), dos = $$('.dos > div');
 const NOTAS = {
   vacia: 'Así empieza todo: muros en bruto y nada más.',
-  '10am': 'Toca un mueble o el muro para cambiarle el color.',
-  '6pm': 'El sol baja y cruza la sala. El verde se vuelve cálido.',
-  '10pm': 'Una sola lámpara alcanza cuando está en su lugar.',
+  '10am': 'Llega lo básico. Toca el sofá o el muro para cambiarles el color.',
+  '6pm': 'Se suman la butaca, el cuadro y los cojines.',
+  '10pm': 'Y en la noche, los detalles: velas, libros y una manta.',
 };
 let casa = null, medidas = [], alto = 1, altoLienzo = 1, vacia = false, horaVista = '10am';
 
@@ -36,7 +36,7 @@ function lugar() {
   return { e: 0, p: 0 };
 }
 // Cada hora se queda un momento antes de seguir a la siguiente
-const horaDe = (p) => suave((p - 0.1) / 0.32) + suave((p - 0.58) / 0.32);
+const horaDe = (p) => suave((p - 0.06) / 0.38) + suave((p - 0.53) / 0.38);
 
 const ponTexto = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 let temaVisto = '', activoVisto = 0;
@@ -77,7 +77,7 @@ tramos.forEach((s, i) => s.addEventListener('focusin', () => {
 
 /* ---------- Escena ---------- */
 async function montar() {
-  const { crearEscena } = await import('./escena.js?v=1');
+  const { crearEscena } = await import('./escena.js?v=2');
   const movil = matchMedia('(max-width: 899px), (pointer: coarse)').matches;
   casa = await crearEscena(lienzo, { quieto, movil });
   medir(); alBajar(); casa.saltar(); casa.vaciar(vacia);
