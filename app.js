@@ -23,27 +23,30 @@
     botones.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ir === hora)));
   };
 
-  // Las otras horas se piden después de la primera foto, para no frenar la carga
+  // Las otras horas se piden cuando la página ya cargó, en el mismo formato que eligió el navegador
+  const primera = dia.querySelector('.f-10am');
   const cargar = (img) => {
     const b = img.dataset.src;
     if (!b) return Promise.resolve();
-    img.sizes = '(max-aspect-ratio: 1/1) 170vw, 100vw';
-    img.srcset = `${b}-960.webp 960w, ${b}-1600.webp 1600w, ${b}-2400.webp 2400w`;
-    img.src = `${b}-1600.webp`;
     delete img.dataset.src;
+    const ext = primera.currentSrc.endsWith('.avif') ? 'avif' : 'webp';
+    img.sizes = primera.sizes;
+    img.srcset = [720, 960, 1280, 1600].map((m) => `${b}-${m}.${ext} ${m}w`).join(', ');
     return img.decode().catch(() => {});
   };
+  const cargarResto = () => dia.querySelectorAll('.foto[data-src]').forEach(cargar);
 
   let tocado = false;
   const pasoEnVista = new IntersectionObserver((entradas) => {
     entradas.forEach((e) => {
       if (!e.isIntersecting) return;
-      if (scrollY > 8) { tocado = true; poner(e.target.dataset.paso); }
+      if (scrollY > 8) { tocado = true; cargarResto(); poner(e.target.dataset.paso); }
     });
   }, { rootMargin: '-99% 0px 0px 0px' });
 
   const irA = (hora) => {
     tocado = true;
+    cargarResto();
     const paso = pasos.find((p) => p.dataset.paso === hora);
     const recorre = paso && !quieto.matches && paso.offsetHeight;
     if (recorre) {
@@ -55,14 +58,17 @@
   botones.forEach((b) => b.addEventListener('click', () => irA(b.dataset.ir)));
 
   const arrancar = async () => {
-    const primera = dia.querySelector('.f-10am');
-    await primera.decode().catch(() => {});
-    const vacia = dia.querySelector('.f-vacia');
-    await cargar(vacia);
-    dia.querySelectorAll('.foto[data-src]').forEach(cargar);
     pasos.forEach((p) => pasoEnVista.observe(p));
-    // Momento de entrada: la sala aparece vacía y se amuebla. Una sola vez y solo arriba de la página.
-    if (quieto.matches || tocado || scrollY > 8 || !vacia.naturalWidth) return;
+    if (document.readyState !== 'complete') await new Promise((ok) => addEventListener('load', ok, { once: true }));
+    const vacia = dia.querySelector('.f-vacia');
+    if (navigator.connection?.saveData) return; // con ahorro de datos, las demás solo si la persona las pide
+    await cargar(vacia);
+    // Las de tarde y noche, al primer gesto o un momento después
+    addEventListener('scroll', cargarResto, { once: true, passive: true });
+    setTimeout(cargarResto, 3500);
+    // Momento de entrada: la sala aparece vacía y se amuebla. Una sola vez, arriba de la página
+    // y solo si la red fue rápida: cambiar la foto cuando la persona ya está leyendo estorba.
+    if (quieto.matches || tocado || scrollY > 8 || !vacia.naturalWidth || performance.now() > 4000) return;
     vacia.style.transition = 'none';
     poner('vacia');
     vacia.getBoundingClientRect();

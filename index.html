@@ -21,10 +21,11 @@
 <meta name="theme-color" content="#dfe7e3">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="img/sala-10am-1600.webp" as="image" imagesrcset="img/sala-10am-960.webp 960w, img/sala-10am-1600.webp 1600w, img/sala-10am-2400.webp 2400w" imagesizes="(max-aspect-ratio: 1/1) 170vw, 100vw" fetchpriority="high">
-<link rel="stylesheet" href="styles.css?v=3">
-<script src="app.js?v=2" defer></script>
+<link rel="preload" href="fonts/anybody.woff2?v=2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/afacad.woff2?v=2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" as="image" type="image/avif" href="img/sala-10am-960.avif" imagesrcset="img/sala-10am-720.avif 720w, img/sala-10am-960.avif 960w, img/sala-10am-1280.avif 1280w, img/sala-10am-1600.avif 1600w, img/sala-10am-2400.avif 2400w" imagesizes="(max-width: 899px) 85vw, 100vw" fetchpriority="high">
+<link rel="stylesheet" href="styles.css?v=6">
+<script src="app.js?v=5" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -85,7 +86,7 @@
       </div>
 
       <div class="ventana">
-        <img class="foto f-10am" src="img/sala-10am-1600.webp" srcset="img/sala-10am-960.webp 960w, img/sala-10am-1600.webp 1600w, img/sala-10am-2400.webp 2400w" sizes="(max-aspect-ratio: 1/1) 170vw, 100vw" width="2400" height="1340" fetchpriority="high" alt="Sala con muro verde, sofá de terciopelo vino y mesa de mármol, con luz de la mañana">
+        <picture><source type="image/avif" srcset="img/sala-10am-720.avif 720w, img/sala-10am-960.avif 960w, img/sala-10am-1280.avif 1280w, img/sala-10am-1600.avif 1600w, img/sala-10am-2400.avif 2400w" sizes="(max-width: 899px) 85vw, 100vw"><img class="foto f-10am" src="img/sala-10am-1280.webp" srcset="img/sala-10am-720.webp 720w, img/sala-10am-960.webp 960w, img/sala-10am-1280.webp 1280w, img/sala-10am-1600.webp 1600w, img/sala-10am-2400.webp 2400w" sizes="(max-width: 899px) 85vw, 100vw" width="2400" height="1340" fetchpriority="high" alt="Sala con ventanal al jardín, muro verde, sofá de terciopelo vino y mesa de mármol verde, con luz de la mañana"></picture>
         <img class="foto f-6pm" data-src="img/sala-6pm" width="2400" height="1340" alt="" aria-hidden="true">
         <img class="foto f-10pm" data-src="img/sala-10pm" width="2400" height="1340" alt="" aria-hidden="true">
         <img class="foto f-vacia" data-src="img/sala-vacia" width="2400" height="1340" alt="" aria-hidden="true">
@@ -112,7 +113,7 @@
     <div class="cuarto comedor">
       <h2 id="t-espacios">Cada cuarto pide su color</h2>
       <figure>
-        <img src="img/comedor-1600.webp" srcset="img/comedor-960.webp 960w, img/comedor-1600.webp 1600w" sizes="(min-width: 900px) 72vw, 100vw" width="1600" height="893" loading="lazy" alt="Comedor con muros y techo color ocre, mesa ovalada de madera oscura y sillas distintas entre sí">
+        <picture><source type="image/avif" srcset="img/comedor-640.avif 640w, img/comedor-960.avif 960w, img/comedor-1280.avif 1280w" sizes="(min-width: 900px) 72vw, 100vw"><img src="img/comedor-1280.webp" srcset="img/comedor-640.webp 640w, img/comedor-960.webp 960w, img/comedor-1280.webp 1280w" sizes="(min-width: 900px) 72vw, 100vw" width="1280" height="720" loading="lazy" alt="Comedor con muros y techo color ocre, mesa de madera, sillas distintas entre sí y lámpara redonda de papel"></picture>
         <figcaption>Imagen ilustrativa</figcaption>
       </figure>
       <div class="texto">
@@ -124,7 +125,7 @@
 
     <div class="cuarto recamara">
       <figure>
-        <div class="marco"><img src="img/recamara-900.webp" srcset="img/recamara-600.webp 600w, img/recamara-900.webp 900w, img/recamara-1400.webp 1400w" sizes="(min-width: 900px) 42vw, 100vw" width="1400" height="1867" loading="lazy" alt="Recámara con cabecera de lana azul de piso a techo y sábanas blancas"></div>
+        <div class="marco"><picture><source type="image/avif" srcset="img/recamara-600.avif 600w, img/recamara-864.avif 864w" sizes="(min-width: 900px) 42vw, 100vw"><img src="img/recamara-864.webp" srcset="img/recamara-600.webp 600w, img/recamara-864.webp 864w" sizes="(min-width: 900px) 42vw, 100vw" width="864" height="1152" loading="lazy" alt="Recámara con muro forrado en lana azul de piso a techo y cama de lino blanco"></picture></div>
         <figcaption>Imagen ilustrativa</figcaption>
       </figure>
       <div class="texto">
@@ -141,7 +142,7 @@
         <a class="enlace" href="#contacto" data-espacio="mi cocina" data-cta="cocina">Cotizar una cocina</a>
       </div>
       <figure>
-        <div class="marco"><img src="img/cocina-900.webp" srcset="img/cocina-600.webp 600w, img/cocina-900.webp 900w, img/cocina-1400.webp 1400w" sizes="(min-width: 900px) 42vw, 100vw" width="1400" height="1867" loading="lazy" alt="Cocina con isla de mármol rojo, gabinetes verde oscuro y azulejo hecho a mano"></div>
+        <div class="marco"><picture><source type="image/avif" srcset="img/cocina-600.avif 600w, img/cocina-864.avif 864w" sizes="(min-width: 900px) 42vw, 100vw"><img src="img/cocina-864.webp" srcset="img/cocina-600.webp 600w, img/cocina-864.webp 864w" sizes="(min-width: 900px) 42vw, 100vw" width="864" height="1152" loading="lazy" alt="Cocina con isla de mármol rojo, gabinetes verde oscuro y azulejo hecho a mano"></picture></div>
         <figcaption>Imagen ilustrativa</figcaption>
       </figure>
     </div>
@@ -150,7 +151,7 @@
   <!-- PRECIO -->
   <section class="precio" id="precio" aria-labelledby="t-precio">
     <figure>
-      <img src="img/materiales-1600.webp" srcset="img/materiales-960.webp 960w, img/materiales-1600.webp 1600w" sizes="100vw" width="1600" height="893" loading="lazy" alt="Mesa de trabajo con muestras de terciopelo, mármol, madera, azulejo y lana">
+      <picture><source type="image/avif" srcset="img/materiales-640.avif 640w, img/materiales-960.avif 960w, img/materiales-1280.avif 1280w" sizes="100vw"><img src="img/materiales-1280.webp" srcset="img/materiales-640.webp 640w, img/materiales-960.webp 960w, img/materiales-1280.webp 1280w" sizes="100vw" width="1280" height="720" loading="lazy" alt="Muestras de terciopelo vino, mármol verde, madera, azulejo, lana azul y latón sobre una mesa"></picture>
       <figcaption>Imagen ilustrativa</figcaption>
     </figure>
     <div class="cuenta">

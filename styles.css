@@ -3,12 +3,12 @@
    La portada cambia de color con la hora; cada espacio va pintado como su foto. */
 
 @font-face {
-  font-family: Anybody; src: url(fonts/anybody.woff2) format("woff2");
-  font-weight: 100 900; font-stretch: 50% 150%; font-display: swap;
+  font-family: Anybody; src: url(fonts/anybody.woff2?v=2) format("woff2");
+  font-weight: 400 500; font-stretch: 110% 130%; font-display: swap;
 }
 @font-face {
-  font-family: Afacad; src: url(fonts/afacad.woff2) format("woff2");
-  font-weight: 100 1000; font-display: swap;
+  font-family: Afacad; src: url(fonts/afacad.woff2?v=2) format("woff2");
+  font-weight: 400 700; font-display: swap;
 }
 
 :root {
@@ -38,6 +38,7 @@ h1, h2, .marca, .gigante, .frase > p:first-child, .dato.grande a {
 h1, h2 { line-height: 1.04; letter-spacing: -.03em; text-wrap: balance; }
 h3 { font-size: 1.1875rem; font-weight: 650; line-height: 1.3; }
 p { text-wrap: pretty; }
+picture { display: contents; }
 img { display: block; max-width: 100%; }
 a { color: inherit; }
 button, select { font: inherit; color: inherit; }
@@ -157,7 +158,7 @@ h2 { font-size: clamp(2rem, 4.6vw, 4.75rem); }
 .precio figure img { width: 100%; height: clamp(18rem, 62vh, 40rem); object-fit: cover; }
 .precio figcaption { position: absolute; right: 0; bottom: 0; padding: .3rem .7rem; background: var(--yeso); }
 .cuenta { padding: clamp(3rem, 9vh, 6rem) var(--orilla) clamp(4.5rem, 13vh, 9rem); }
-.cuenta h2 { max-width: 20ch; }
+.cuenta h2 { max-width: 26ch; }
 .dos { display: grid; grid-template-columns: repeat(2, minmax(0, 26rem)); gap: 2rem clamp(2rem, 6vw, 6rem); margin-top: 2.5rem; }
 .dos h3 { font-size: 1.375rem; margin-bottom: .4rem; }
 
@@ -202,10 +203,12 @@ h2 { font-size: clamp(2rem, 4.6vw, 4.75rem); }
   .barra nav { display: none; }
   .marca { font-size: 1.3rem; }
   .entrada { grid-template-columns: 1fr; padding-top: 1.5rem; gap: 1rem; padding-bottom: 1.4rem; }
-  h1 { font-size: clamp(1.85rem, 8.6vw, 3.4rem); font-stretch: 118%; }
+  h1 { font-size: clamp(1.85rem, min(8.6vw, 5.6vh), 3.4rem); font-stretch: 118%; }
   h2 { font-size: clamp(1.9rem, 8.4vw, 3.4rem); font-stretch: 118%; }
   .escena { padding-bottom: calc(3.75rem + env(safe-area-inset-bottom)); height: 100svh; min-height: 34rem; }
   .intro p { margin-bottom: .8rem; }
+  .ventana { background: var(--fondo); }
+  .foto { height: calc(100% - 7.6rem); object-position: 100% 70%; }
   .reloj { right: 0; flex-direction: column; align-items: stretch; gap: .35rem; padding: .6rem var(--orilla) .5rem; }
   .horas { justify-content: space-between; }
   .horas button { padding: 0 .4rem; }
@@ -229,6 +232,18 @@ h2 { font-size: clamp(2rem, 4.6vw, 4.75rem); }
   .fija a:last-child { background: var(--ocre); color: #2a1605; }
   .fija.oculta { transform: translateY(110%); }
 }
+
+/* Tableta y ventanas medianas: el texto se acomoda a lo ancho para dejarle alto a la foto */
+@media (min-width: 600px) and (max-width: 899px) {
+  .intro { display: flex; align-items: end; justify-content: space-between; gap: 1.5rem; }
+  .intro p { margin: 0; }
+  .intro .acciones { flex: none; gap: .25rem 1.25rem; }
+  .reloj { flex-direction: row; align-items: center; gap: 1.5rem; }
+  .horas { gap: .75rem; }
+  .nota { min-height: 0; }
+  .foto { height: calc(100% - 4rem); }
+}
+@media (min-width: 600px) and (max-width: 760px) { .intro .acciones { flex-direction: column; align-items: flex-start; } }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
