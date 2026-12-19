@@ -8,6 +8,6 @@
 - Horario: de 10 am a 10 pm
 - Precio: se cotiza según lo que requiere el espacio y el tiempo.
 
-Las fotografías del sitio son imágenes ilustrativas, no proyectos entregados.
+Los cuartos del sitio son maquetas digitales ilustrativas, no proyectos entregados.
 
 - [Página principal](https://samuelalexsanche.github.io/desaigsaloun/): espacios, cómo se cotiza y contacto

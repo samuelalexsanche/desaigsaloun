@@ -23,9 +23,9 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/anybody.woff2?v=2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/afacad.woff2?v=2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" as="image" type="image/avif" href="img/sala-10am-960.avif" imagesrcset="img/sala-10am-720.avif 720w, img/sala-10am-960.avif 960w, img/sala-10am-1280.avif 1280w, img/sala-10am-1600.avif 1600w, img/sala-10am-2400.avif 2400w" imagesizes="(max-width: 899px) 85vw, 100vw" fetchpriority="high">
-<link rel="stylesheet" href="styles.css?v=6">
-<script src="app.js?v=5" defer></script>
+<link rel="stylesheet" href="styles.css?v=7">
+<script>document.documentElement.classList.add('con3d')</script>
+<script src="app.js?v=6" type="module"></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -60,10 +60,13 @@
 <body>
 <a class="salto" href="#contacto">Ir a contacto</a>
 
+<!-- La casa: una sola escena 3D detrás de todo el recorrido. El rótulo queda atrás de la maqueta. -->
+<p class="rotulo" aria-hidden="true">desaigsaloun</p>
+<canvas id="casa" aria-hidden="true"></canvas>
+
 <main>
-  <!-- PORTADA: una sala, de vacía a las 10 de la noche -->
-  <section class="dia" data-hora="10am" aria-labelledby="titulo">
-    <div class="escena">
+  <section class="tramo portada activo" data-tema="10am" aria-labelledby="titulo">
+    <div class="panel">
       <header class="barra">
         <a class="marca" href="#titulo">desaigsaloun</a>
         <nav aria-label="Principal">
@@ -73,97 +76,85 @@
         </nav>
         <a class="tel" href="tel:+523345901812" data-cta="barra">33 4590 1812</a>
       </header>
-
-      <div class="entrada">
+      <div class="texto">
         <h1 id="titulo" tabindex="-1">Interiores que se ven bien a cualquier hora</h1>
-        <div class="intro">
-          <p>Somos un estudio de diseño de interiores en Zapopan. Cuéntanos qué espacio quieres cambiar y te lo cotizamos.</p>
-          <div class="acciones">
-            <a class="boton" href="#contacto" data-cta="portada">Pedir cotización</a>
-            <a class="enlace" href="mailto:oscardelgado@gmail.com" data-cta="portada-correo">Mandar un correo</a>
-          </div>
+        <p>Somos un estudio de diseño de interiores en Zapopan. Cuéntanos qué espacio quieres cambiar y te lo cotizamos.</p>
+        <div class="acciones">
+          <a class="boton" href="#contacto" data-cta="portada">Pedir cotización</a>
+          <a class="enlace" href="mailto:oscardelgado@gmail.com" data-cta="portada-correo">Mandar un correo</a>
         </div>
       </div>
-
-      <div class="ventana">
-        <picture><source type="image/avif" srcset="img/sala-10am-720.avif 720w, img/sala-10am-960.avif 960w, img/sala-10am-1280.avif 1280w, img/sala-10am-1600.avif 1600w, img/sala-10am-2400.avif 2400w" sizes="(max-width: 899px) 85vw, 100vw"><img class="foto f-10am" src="img/sala-10am-1280.webp" srcset="img/sala-10am-720.webp 720w, img/sala-10am-960.webp 960w, img/sala-10am-1280.webp 1280w, img/sala-10am-1600.webp 1600w, img/sala-10am-2400.webp 2400w" sizes="(max-width: 899px) 85vw, 100vw" width="2400" height="1340" fetchpriority="high" alt="Sala con ventanal al jardín, muro verde, sofá de terciopelo vino y mesa de mármol verde, con luz de la mañana"></picture>
-        <img class="foto f-6pm" data-src="img/sala-6pm" width="2400" height="1340" alt="" aria-hidden="true">
-        <img class="foto f-10pm" data-src="img/sala-10pm" width="2400" height="1340" alt="" aria-hidden="true">
-        <img class="foto f-vacia" data-src="img/sala-vacia" width="2400" height="1340" alt="" aria-hidden="true">
-
-        <div class="reloj">
-          <div class="horas" role="group" aria-label="Ver la misma sala en otro momento">
-            <button type="button" data-ir="vacia" aria-pressed="false">Vacía</button>
-            <button type="button" data-ir="10am" aria-pressed="true">10 am</button>
-            <button type="button" data-ir="6pm" aria-pressed="false">6 pm</button>
-            <button type="button" data-ir="10pm" aria-pressed="false">10 pm</button>
-          </div>
-          <p class="nota" aria-live="polite">La luz entra directa. El muro es mate para que no rebote.</p>
+      <div class="hueco"></div>
+      <div class="reloj solo3d">
+        <div class="horas" role="group" aria-label="Ver la misma sala en otro momento">
+          <button type="button" data-ir="vacia" aria-pressed="false">Vacía</button>
+          <button type="button" data-ir="10am" aria-pressed="true">10 am</button>
+          <button type="button" data-ir="6pm" aria-pressed="false">6 pm</button>
+          <button type="button" data-ir="10pm" aria-pressed="false">10 pm</button>
         </div>
-        <p class="sello">Imagen ilustrativa</p>
+        <p class="nota" aria-live="polite">Toca un mueble o el muro para cambiarle el color.</p>
       </div>
     </div>
-    <i class="paso" data-paso="10am"></i>
-    <i class="paso" data-paso="6pm"></i>
-    <i class="paso" data-paso="10pm"></i>
   </section>
 
-  <!-- ESPACIOS: cada banda va pintada como el cuarto que muestra -->
-  <section class="espacios" id="espacios" aria-labelledby="t-espacios">
-    <div class="cuarto comedor">
+  <section class="tramo" id="espacios" data-tema="comedor" aria-labelledby="t-espacios">
+    <div class="panel">
       <h2 id="t-espacios">Cada cuarto pide su color</h2>
-      <figure>
-        <picture><source type="image/avif" srcset="img/comedor-640.avif 640w, img/comedor-960.avif 960w, img/comedor-1280.avif 1280w" sizes="(min-width: 900px) 72vw, 100vw"><img src="img/comedor-1280.webp" srcset="img/comedor-640.webp 640w, img/comedor-960.webp 960w, img/comedor-1280.webp 1280w" sizes="(min-width: 900px) 72vw, 100vw" width="1280" height="720" loading="lazy" alt="Comedor con muros y techo color ocre, mesa de madera, sillas distintas entre sí y lámpara redonda de papel"></picture>
-        <figcaption>Imagen ilustrativa</figcaption>
-      </figure>
+      <div class="hueco"></div>
       <div class="texto">
         <h3>Comedor</h3>
-        <p>Muros y techo del mismo ocre. El cuarto se siente más alto y la mesa queda como protagonista.</p>
-        <a class="enlace" href="#contacto" data-espacio="mi comedor" data-cta="comedor">Cotizar un comedor</a>
+        <p>Muros ocre y una sola lámpara grande sobre la mesa. Las cuatro sillas son distintas y aun así se llevan.</p>
+        <div class="acciones">
+          <a class="boton" href="#contacto" data-espacio="mi comedor" data-cta="comedor">Cotizar un comedor</a>
+          <button class="enlace solo3d" type="button" data-colores>Cambiar colores</button>
+        </div>
       </div>
-    </div>
-
-    <div class="cuarto recamara">
-      <figure>
-        <div class="marco"><picture><source type="image/avif" srcset="img/recamara-600.avif 600w, img/recamara-864.avif 864w" sizes="(min-width: 900px) 42vw, 100vw"><img src="img/recamara-864.webp" srcset="img/recamara-600.webp 600w, img/recamara-864.webp 864w" sizes="(min-width: 900px) 42vw, 100vw" width="864" height="1152" loading="lazy" alt="Recámara con muro forrado en lana azul de piso a techo y cama de lino blanco"></picture></div>
-        <figcaption>Imagen ilustrativa</figcaption>
-      </figure>
-      <div class="texto">
-        <h3>Recámara</h3>
-        <p>La cabecera sube hasta el techo y va forrada en lana. Apaga el ruido y ya no hacen falta cuadros.</p>
-        <a class="enlace" href="#contacto" data-espacio="mi recámara" data-cta="recamara">Cotizar una recámara</a>
-      </div>
-    </div>
-
-    <div class="cuarto cocina">
-      <div class="texto">
-        <h3>Cocina</h3>
-        <p>Una isla de mármol rojo y todo lo demás en segundo plano. Con una pieza fuerte alcanza.</p>
-        <a class="enlace" href="#contacto" data-espacio="mi cocina" data-cta="cocina">Cotizar una cocina</a>
-      </div>
-      <figure>
-        <div class="marco"><picture><source type="image/avif" srcset="img/cocina-600.avif 600w, img/cocina-864.avif 864w" sizes="(min-width: 900px) 42vw, 100vw"><img src="img/cocina-864.webp" srcset="img/cocina-600.webp 600w, img/cocina-864.webp 864w" sizes="(min-width: 900px) 42vw, 100vw" width="864" height="1152" loading="lazy" alt="Cocina con isla de mármol rojo, gabinetes verde oscuro y azulejo hecho a mano"></picture></div>
-        <figcaption>Imagen ilustrativa</figcaption>
-      </figure>
     </div>
   </section>
 
-  <!-- PRECIO -->
-  <section class="precio" id="precio" aria-labelledby="t-precio">
-    <figure>
-      <picture><source type="image/avif" srcset="img/materiales-640.avif 640w, img/materiales-960.avif 960w, img/materiales-1280.avif 1280w" sizes="100vw"><img src="img/materiales-1280.webp" srcset="img/materiales-640.webp 640w, img/materiales-960.webp 960w, img/materiales-1280.webp 1280w" sizes="100vw" width="1280" height="720" loading="lazy" alt="Muestras de terciopelo vino, mármol verde, madera, azulejo, lana azul y latón sobre una mesa"></picture>
-      <figcaption>Imagen ilustrativa</figcaption>
-    </figure>
-    <div class="cuenta">
-      <h2 id="t-precio">¿Cuánto cuesta? Depende de dos cosas</h2>
-      <div class="dos">
-        <div>
-          <h3>Lo que pide el espacio</h3>
-          <p>No cuesta lo mismo cambiar los colores de una recámara que resolver una cocina completa. Con fotos y medidas aproximadas se puede empezar.</p>
+  <section class="tramo reves" data-tema="recamara" aria-labelledby="t-recamara">
+    <div class="panel">
+      <div class="hueco"></div>
+      <div class="texto">
+        <h3 id="t-recamara">Recámara</h3>
+        <p>La cabecera sube hasta el techo y va forrada en lana. Apaga el ruido y ya no hacen falta cuadros.</p>
+        <div class="acciones">
+          <a class="boton" href="#contacto" data-espacio="mi recámara" data-cta="recamara">Cotizar una recámara</a>
+          <button class="enlace solo3d" type="button" data-colores>Cambiar colores</button>
         </div>
-        <div>
-          <h3>El tiempo</h3>
-          <p>Cuándo lo necesitas también cuenta. Dinos tu fecha, aunque sea aproximada, y la cotización la toma en cuenta.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="tramo" data-tema="cocina" aria-labelledby="t-cocina">
+    <div class="panel">
+      <div class="hueco"></div>
+      <div class="texto">
+        <h3 id="t-cocina">Cocina</h3>
+        <p>Una isla de mármol rojo y todo lo demás en segundo plano. Con una pieza fuerte alcanza.</p>
+        <div class="acciones">
+          <a class="boton" href="#contacto" data-espacio="mi cocina" data-cta="cocina">Cotizar una cocina</a>
+          <button class="enlace solo3d" type="button" data-colores>Cambiar colores</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRECIO: primero se juntan los cuartos (el espacio) y luego pasa el día (el tiempo) -->
+  <section class="tramo reves precio" id="precio" data-tema="casa" aria-labelledby="t-precio">
+    <div class="panel">
+      <div class="hueco"></div>
+      <div class="texto">
+        <h2 id="t-precio">¿Cuánto cuesta? Depende de dos cosas</h2>
+        <div class="dos">
+          <div>
+            <h3>Lo que pide el espacio</h3>
+            <p>No cuesta lo mismo pintar una recámara que resolver la casa completa. Con fotos y medidas aproximadas se puede empezar.</p>
+          </div>
+          <div>
+            <h3>El tiempo</h3>
+            <p>Cuándo lo necesitas también cuenta. Dinos tu fecha, aunque sea aproximada, y la cotización la toma en cuenta.</p>
+          </div>
         </div>
       </div>
     </div>
@@ -226,7 +217,7 @@
 
 <footer class="pie">
   <p class="gigante" aria-hidden="true">desaigsaloun</p>
-  <p>Diseño de interiores en Zapopan. Las fotografías de esta página son imágenes ilustrativas hechas con inteligencia artificial, no proyectos entregados.</p>
+  <p>Diseño de interiores en Zapopan. Los cuartos de esta página son maquetas digitales ilustrativas, no proyectos entregados.</p>
 </footer>
 
 <div class="fija" aria-label="Contacto rápido" role="region">
