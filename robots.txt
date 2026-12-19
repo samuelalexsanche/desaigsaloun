@@ -1,0 +1,3 @@
+# Vista previa: no indexar. Al pasar al dominio del cliente, cambiar por "Allow: /" y agregar el sitemap.
+User-agent: *
+Disallow: /
